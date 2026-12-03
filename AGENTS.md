@@ -38,6 +38,7 @@ tests/             pytest, synthetic fixtures only
   port.py          Apple-only people into Google contacts (`people-sync port google`)
   push.py          People's company + contact photo onto linked Google contacts (`push google`)
   pick.py          default contact pictures by source order (`photos pick`)
+  photo_review.py  read-only Google photo drift and reviewed local baselines
   contact.py       contact fields People owns: `pull google` drift + review marks; push's `contact` field
   review.py + review.html  the private review page (`people-sync review`)
   whatsapp.py      metadata-snapshot ingest

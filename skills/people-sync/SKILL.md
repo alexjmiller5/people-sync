@@ -329,6 +329,22 @@ People API batches with its etag and reads the result back (`WROTE`, `VERIFY
 FAILED`, `PHOTO FAILED`). Its writes are marked in the contact's `clientData`, so a
 rerun only writes what changed and re-uploads a picture deleted in Google.
 
+### Review a Google contact photo
+
+Run `people-sync photos review --person <people-id>` for an exact identity.
+The command reads Google Contacts and Soma and reports the current Google
+image digest separately from the selected People photo. Repeat `--person`
+for a small reviewed batch of up to ten contacts. A new or relinked contact
+enters first-look review. Default, missing, and unreadable responses remain
+distinct.
+
+Keep the preview JSON private. After the user accepts that exact preview,
+rerun the same scope with `--accept <preview.json>`. The command reads the
+photo and binding again and records the reviewed baseline locally in
+`$XDG_STATE_HOME/people-sync/google-photo-review.json` (default state root
+`~/.local/state`). Accepting a baseline leaves both Google Contacts and Soma
+unchanged. A stale preview or unreadable image cannot update the baseline.
+
 ## Step 4c - contact fields: pull, decide, push
 
 ```bash
