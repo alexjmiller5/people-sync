@@ -1025,11 +1025,22 @@ STREAM_PAGE_LIMIT = 20
 STREAM_MAX_PAGES = 10_000
 
 
+def _check_json_depth(value, remaining: int) -> None:
+    if not isinstance(value, (dict, list)):
+        return
+    if not remaining:
+        raise HubError("stream JSON exceeds depth limit")
+    for child in value.values() if isinstance(value, dict) else value:
+        _check_json_depth(child, remaining - 1)
+
+
 def _stream_json(data):
     try:
-        return json.loads(data)
+        value = json.loads(data)
     except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
         raise HubError("invalid or deeply nested stream JSON") from e
+    _check_json_depth(value, 64)
+    return value
 
 
 def _stream_page(client, base: str, stream: str, token: str, cursor: str | None) -> dict:

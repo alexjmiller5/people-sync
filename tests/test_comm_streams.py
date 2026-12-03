@@ -473,3 +473,11 @@ def test_crossing_chunk_is_rejected_before_copying_to_response_buffer(
     assert len(buffers) == 1 and len(buffers[0]) == prefix_bytes
     assert len(buffers[0]) <= comm.STREAM_PAGE_BYTES
     assert closed == [True]
+
+
+def test_stream_json_has_an_explicit_depth_limit():
+    # Literal brackets inside an event string are data.
+    assert comm._stream_json('{"text": "[[[[[["}') == {"text": "[[[[[["}
+    assert comm._stream_json("[" * 64 + "0" + "]" * 64)
+    with pytest.raises(comm.HubError, match="depth limit"):
+        comm._stream_json("[" * 65 + "0" + "]" * 65)
