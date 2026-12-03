@@ -106,13 +106,13 @@ def company_gaps(want, contact, names: set[str], titles: set[str]) -> list[str]:
     return gaps
 
 
-def read(resources: list[str]) -> dict[str, dict | int]:
+def read(resources: list[str], *, fields: str = READ_FIELDS) -> dict[str, dict | int]:
     """{resource: person, or the HTTP status it failed with}."""
     out: dict[str, dict | int] = {}
     for i in range(0, len(resources), BATCH):
         params = {
             "resourceNames": resources[i : i + BATCH],
-            "personFields": READ_FIELDS,
+            "personFields": fields,
         }
         got = json.loads(port._gog([*API, "people.getBatchGet", "--params", json.dumps(params)]))
         for r in got.get("responses") or []:

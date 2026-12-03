@@ -8,11 +8,10 @@ import os
 import re
 import sys
 from datetime import date
-
-import structlog
 from pathlib import Path
 
-from people_sync import ledger, somadata, match, notion_people, photos, sources
+import structlog
+
 from people_sync import (
     apple_photos,
     captures,
@@ -20,6 +19,11 @@ from people_sync import (
     comm,
     contact,
     google_cleanup,
+    ledger,
+    match,
+    notion_people,
+    photo_review,
+    photos,
     pick,
     port,
     propose,
@@ -27,16 +31,17 @@ from people_sync import (
     reconcile,
     replay,
     review,
+    somadata,
+    sources,
     unfollow,
     venmo_payments,
     whatsapp,
 )
 from people_sync.scrape import cdp
-from people_sync.scrape.profile import ExtractError
-
 from people_sync.scrape import login as scrape_login
 from people_sync.scrape import run as scrape_run
 from people_sync.scrape.pace import DEFAULT_STATE_PATH
+from people_sync.scrape.profile import ExtractError
 
 log = structlog.get_logger(__name__)
 
@@ -589,6 +594,10 @@ def build_parser() -> argparse.ArgumentParser:
     photos_sub.add_parser(
         "pick", help="give people a contact picture by source order (dry run)", add_help=False
     )
+    review = photos_sub.add_parser("review", help="preview Google contact photo changes")
+    review.add_argument("--person", action="append", required=True, help="limit to a People ID")
+    review.add_argument("--accept", type=Path, help="record the reviewed preview locally")
+    review.set_defaults(func=photo_review.run)
     rekey = photos_sub.add_parser(
         "rekey", help="move stored photos whose key a client cannot request (dry run)"
     )
