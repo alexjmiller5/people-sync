@@ -32,7 +32,7 @@ from people_sync import photos, port, somadata
 from people_sync.google_cleanup import company
 
 PEOPLE_SQL = """
-SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.birthday,
+SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, p.birthday,
   p.circles, p.contact_photo_id, ph.sha256 AS photo_sha,
   ph.r2_key AS photo_key, g.source_id AS google_id
 FROM people p
@@ -186,10 +186,16 @@ def _update(writes: list[dict], contacts: dict[str, dict]) -> None:
                     print(f"  WROTE {w['resource']}")
 
 
-def run(people: list[str], apply: bool, fields: tuple[str, ...] = FIELDS) -> None:
+def run(
+    people: list[str], apply: bool, fields: tuple[str, ...] = FIELDS, nickname_file=None
+) -> None:
     rows = somadata.sql(PEOPLE_SQL)
     if people:
         rows = [r for r in rows if r["id"] in people]
+    if "contact" in fields:
+        from people_sync import nicknames
+
+        rows = nicknames.review(rows, nickname_file)
     names: dict[str, set[str]] = {}
     titles: dict[str, set[str]] = {}
     for e in somadata.sql(EMPLOYMENTS_SQL):
@@ -249,7 +255,8 @@ def run(people: list[str], apply: bool, fields: tuple[str, ...] = FIELDS) -> Non
                 uploads.append((change, row))
         if "contact" in fields:
             status = contact_fields.status_of(contact, row["id"])
-            desired = states[row["id"]]
+            desired = states[row["id"]].copy()
+            desired["names"] = desired["export_names"]
             if status == "new":
                 unpulled += 1
                 waiting = True
@@ -262,6 +269,12 @@ def run(people: list[str], apply: bool, fields: tuple[str, ...] = FIELDS) -> Non
             elif contact_fields.fingerprint(desired) != contact_fields.fingerprint(
                 contact_fields.google_state(contact)
             ):
+                lines.append(
+                    "  name parts: "
+                    + json.dumps(contact_fields.google_state(contact)["names"], ensure_ascii=False)
+                    + " -> "
+                    + json.dumps(desired["names"], ensure_ascii=False)
+                )
                 change["contact"] = contact_fields.to_google(desired)
                 change["client"][contact_fields.MARK_KEY] = contact_fields.mark(row["id"], desired)
                 lines.append(
@@ -305,5 +318,11 @@ def main(argv: list[str] | None = None) -> None:
         "--field", action="append", choices=FIELDS, help="limit to one field (repeatable)"
     )
     parser.add_argument("--apply", action="store_true", help="write (default: preview)")
+    parser.add_argument(
+        "--nicknames", help="reviewed nickname decisions JSON (default: XDG config)"
+    )
     args = parser.parse_args(argv)
-    run(args.person, args.apply, tuple(args.field or FIELDS))
+    if args.nicknames:
+        run(args.person, args.apply, tuple(args.field or FIELDS), args.nicknames)
+    else:
+        run(args.person, args.apply, tuple(args.field or FIELDS))

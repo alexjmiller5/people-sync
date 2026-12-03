@@ -216,7 +216,7 @@ never one message per record. Review actions:
   `people-sync reconcile link <person_id> <record_id>`, `merge <survivor>
   <loser>`, `create <record_id> --name ...`. Dry run by default, `--apply`
   to write. Lossless by construction: existing values are never overwritten
-  (conflicts land in `notes`, a replaced name survives as `nickname`,
+  (conflicts land in `notes`, a replaced name survives as an `aka:` note,
   circles union, a merge re-points every child row and prints every Notion
   relation anchored on the loser page for a manual re-point). The merge
   report ends with `NOTION RELATIONS CHECKED: N` only when every read
@@ -681,3 +681,23 @@ change belongs to this consumer workflow.
   `Connected On` date); they are skipped with a warning by design.
 - Every `soma sql` write costs seconds; the CLI batches its writes, and a
   loop of single-row writes is the bug to fix, not a reason to schedule.
+
+## Reviewed preferred names in Google Contacts
+
+Before pull, push-contact or port, review each nonblank People nickname: some
+values are historical merge aliases. Store decisions outside the checkout in
+`~/.config/people-sync/nicknames.json` (or `$XDG_CONFIG_HOME/people-sync/nicknames.json`):
+
+```json
+{"<person-id>": {"nickname": "<exact current value>", "use": true}}
+```
+
+`use: true` selects that reviewed preferred nickname as Google's givenName,
+retaining middle/family names. `use: false` keeps the canonical name for a
+reviewed alias. Missing/stale decisions stop the pass before provider access;
+never create decisions by guessing or bulk treating aliases as preferences.
+`--nicknames PATH` overrides the file for pull, push and port. Use the same
+reviewed file for preview and application. Ordinary per-contact preview, Google
+drift/etag and apply gates still apply. No blanket contact push is implied.
+Rename reconciliation retains previous names as aka notes rather than inserting
+them as preferred nicknames. Existing nickname values remain untouched.

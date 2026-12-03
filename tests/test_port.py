@@ -787,3 +787,11 @@ def test_upload_refuses_anything_but_a_contact_resource(mocker):
         with pytest.raises(port.PhotoError, match="not a contact resource"):
             port.upload_photo(resource, IMAGE)
     assert not gog.called
+
+
+def test_preferred_nickname_reaches_created_contact(world, tmp_path):
+    path = tmp_path / "names.json"
+    path.write_text(json.dumps({"p1": {"nickname": "Novi", "use": True}}))
+    estate, gog, link = world([_candidate(nickname="Novi")], [_card()])
+    port.main(["google", "--nicknames", str(path), "--apply"])
+    assert gog.created[0]["names"] == [{"givenName": "Novi", "familyName": "Quill"}]

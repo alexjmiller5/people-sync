@@ -194,7 +194,7 @@ def test_link_circle_union_keeps_existing_first(env):
     assert json.dumps(["NYC", "Family", "SAE", "chess club"]) in update
 
 
-def test_link_rename_preserves_old_name_in_nickname(env):
+def test_link_rename_preserves_old_name_in_alias_note(env):
     person = _person(name="N. Quill", nickname=None)
     sql = env.patch(
         "people_sync.somadata.sql", side_effect=_router(people=[person], records=[_record()])
@@ -205,8 +205,8 @@ def test_link_rename_preserves_old_name_in_nickname(env):
 
     update = next(w for w in _writes(sql) if w.startswith("UPDATE people"))
     assert "name = 'Nova Quill'" in update
-    assert "nickname = 'N. Quill'" in update
-    assert "aka:" not in update
+    assert "nickname" not in update
+    assert "aka: N. Quill" in update
 
 
 def test_link_rename_falls_back_to_notes_when_nickname_taken(env):
@@ -863,7 +863,7 @@ def test_link_any_source_writes_platform_account_and_renames_losslessly(env):
     [update] = [w for w in writes if w.startswith("UPDATE people SET")]
     for part in (
         "name = 'Dana Example'",
-        "nickname = 'Dana'",
+        "aka: Dana",
         "first_name = 'Dana'",
         "last_name = 'Example'",
     ):
