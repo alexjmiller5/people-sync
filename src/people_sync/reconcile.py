@@ -251,7 +251,7 @@ def _edit_distance(a: str, b: str) -> int:
 
 def _rename(person: dict, new_name: str | None, updates: dict, notes):
     """Adopt a name losslessly. A corrected spelling keeps the old one as a
-    `spelling:` note; a different name survives as nickname or an aka note."""
+    `spelling:` note; a different name survives in an aka note."""
     if not new_name or new_name == person["name"]:
         return notes
     updates["name"] = new_name
@@ -263,9 +263,6 @@ def _rename(person: dict, new_name: str | None, updates: dict, notes):
         for field in ("first_name", "middle_name", "last_name"):
             if person.get(field) and person[field] not in new_name:
                 updates[field] = _split_name(new_name)[field]
-    elif old and _empty(person["nickname"]):
-        updates["nickname"] = old
-        print(f"  nickname: -> {old!r} (previous name preserved)")
     elif old:
         notes = _append(notes, f"aka: {old}")
         print(f"  notes: + aka: {old}")

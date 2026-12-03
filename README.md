@@ -110,7 +110,7 @@ per person the People name parts to write, phone count and types (an unlabeled o
 custom-labeled number is written as `mobile` and shown as "assumed mobile"), email
 count, birthday yes/no, the photo (`yes (will upload)`, `skipped (<reason>)` or `no`),
 flags (an Apple name that differs from People, name parts that do not spell the
-People name) and what stays out of Google (org, title, nickname, note, postal
+People name) and what stays out of Google (org, title, Apple-card nickname, note, postal
 addresses). A person whose cards are not all readable is skipped.
 
 `--apply` creates one contact per People API batch call through `gog`, records
@@ -554,3 +554,23 @@ This indexes only retained, validated envelopes. Legacy extracted files, missing
 originals, inputs excluded before capture, and unreceived responses cannot be
 recovered by indexing. No profile refresh, identity merge, follow action or
 inventory reconstruction occurs.
+
+## Reviewed preferred names in Google Contacts
+
+Before pull, push-contact or port, review each nonblank People nickname: some
+values are historical merge aliases. Store decisions outside the checkout in
+`~/.config/people-sync/nicknames.json` (or `$XDG_CONFIG_HOME/people-sync/nicknames.json`):
+
+```json
+{"<person-id>": {"nickname": "<exact current value>", "use": true}}
+```
+
+`use: true` selects that reviewed preferred nickname as Google's givenName,
+retaining middle/family names. `use: false` keeps the canonical name for a
+reviewed alias. Missing/stale decisions stop the pass before provider access;
+never create decisions by guessing or bulk treating aliases as preferences.
+`--nicknames PATH` overrides the file for pull, push and port. Use the same
+reviewed file for preview and application. Ordinary per-contact preview, Google
+drift/etag and apply gates still apply. No blanket contact push is implied.
+Rename reconciliation retains previous names as aka notes rather than inserting
+them as preferred nicknames. Existing nickname values remain untouched.

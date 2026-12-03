@@ -819,3 +819,17 @@ replay or broader credentials. The server grant/deployment and credential cutove
 are independent owner operations; consumer source changes do not authorize them.
 Reject a response chunk exceeding remaining capacity before copying it into the
 decoded response buffer. That buffer cap is not a transport/decompression RSS cap.
+
+## Preferred nickname export
+
+Pull, push-contact and port Google load exact reviewed nickname decisions from
+`$XDG_CONFIG_HOME/people-sync/nicknames.json` (default `~/.config`), overridden
+by `--nicknames PATH`. JSON is `{ "<person-id>": { "nickname": "<exact current value>", "use": true } }`.
+Use true only for an explicitly reviewed preferred name; false identifies a
+reviewed alias that must keep the canonical given name. Nonblank nicknames
+with no exact decision stop the contact pass before provider access. No automatic
+classification or migration of existing values. Rename reconciliation preserves
+previous names in aka notes, never populating nickname. Both export paths retain
+middle/family names and canonical Soma identity. Pull recognizes the reviewed
+projection without importing it into first_name; other Google edits still need
+review. Photo-only operations do not load these decisions.

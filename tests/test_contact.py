@@ -620,3 +620,27 @@ def test_push_never_strips_a_contact_relinked_to_a_person_without_values(push_wo
     estate, gog = push_world([_person(first_name="Nova", last_name="Quill")], {"people/c1": google})
     push.main(["google", "--field", "contact", "--apply"])
     assert gog.updates == [] and "1 never pulled" in capsys.readouterr().out
+
+
+def test_nickname_push_pull_roundtrip_and_stale_decision_hold(push_world, tmp_path, capsys):
+    path = tmp_path / "names.json"
+    path.write_text(json.dumps({"p1": {"nickname": "Novi", "use": True}}))
+    google = _google()
+    google["clientData"] = [
+        {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
+    ]
+    estate, gog = push_world(
+        [_person(first_name="Nova", last_name="Quill", nickname="Novi")],
+        {"people/c1": google},
+    )
+    args = ["google", "--field", "contact", "--nicknames", str(path), "--apply"]
+    push.main(args)
+    assert gog.book["people/c1"]["names"] == [{"givenName": "Novi", "familyName": "Quill"}]
+    assert "name parts:" in capsys.readouterr().out
+    count = len(gog.updates)
+    push.main(args)
+    assert len(gog.updates) == count
+    path.write_text(json.dumps({"p1": {"nickname": "Stale", "use": True}}))
+    with pytest.raises(ValueError, match="nickname needs review"):
+        push.main(args)
+    assert len(gog.updates) == count

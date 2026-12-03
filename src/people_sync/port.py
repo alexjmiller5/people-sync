@@ -6,7 +6,7 @@ one. Each linked Apple card is read from the address books (this Mac's and, with
 PEOPLE_SYNC_ADDRESSBOOK_HOST, another Mac's over ssh) and held in memory only: phone
 numbers, emails and the birthday never reach soma, a log, a capture or stdout. The name
 written is the reviewed one in `people`, never the Apple name fields, which often carry
-context ("X's Friend", a role). Org, notes, nickname and addresses stay out of Google
+context ("X's Friend", a role). Org, notes, Apple-card nickname and addresses stay out of Google
 and are listed as skipped.
 
 Dry run by default. `--apply` creates one contact per People API batch call (gog
@@ -32,10 +32,10 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 
-from people_sync import comm, reconcile, somadata
+from people_sync import comm, nicknames, reconcile, somadata
 
 CANDIDATES_SQL = """
-SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, a.source_id AS apple_id
+SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, a.source_id AS apple_id
 FROM people p
 JOIN person_accounts a ON a.person_id = p.id AND a.platform = 'apple_contacts'
   AND a.deleted_at IS NULL AND a.source_id IS NOT NULL
@@ -180,6 +180,9 @@ def name_parts(person: dict, cards: list[dict]) -> tuple[dict, list[str]]:
         flag = f"Apple card name {shown!r} differs from People; People's is written"
         if apple != [parts.get(k) for _, k in NAME_KEYS] and flag not in flags:
             flags.append(flag)
+    given = nicknames.given(person, parts.get("givenName"))
+    if given:
+        parts["givenName"] = given
     return parts, flags
 
 
@@ -503,10 +506,11 @@ def _apply(plan: Plan, resume: dict | None) -> None:
         _put_photo(plan.person_id, resource, plan.image)
 
 
-def run(people: list[str], apply: bool) -> None:
+def run(people: list[str], apply: bool, nickname_file=None) -> None:
     rows = somadata.sql(CANDIDATES_SQL)
     if people:
         rows = [r for r in rows if r["id"] in people]
+    rows = nicknames.review(rows, nickname_file)
     by_person: dict[str, list[dict]] = {}
     for row in rows:
         by_person.setdefault(row["id"], []).append(row)
@@ -609,5 +613,11 @@ def main(argv: list[str] | None = None) -> None:
         help="only copy Apple card photos to ported people whose Google contact shows "
         "the default photo",
     )
+    parser.add_argument(
+        "--nicknames", help="reviewed nickname decisions JSON (default: XDG config)"
+    )
     args = parser.parse_args(argv)
-    (run_photos if args.photos_only else run)(args.person, args.apply)
+    if args.nicknames and not args.photos_only:
+        run(args.person, args.apply, args.nicknames)
+    else:
+        (run_photos if args.photos_only else run)(args.person, args.apply)

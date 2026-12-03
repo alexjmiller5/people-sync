@@ -25,12 +25,12 @@ import argparse
 import hashlib
 import json
 
-from people_sync import port, push, somadata
+from people_sync import nicknames, port, push, somadata
 
 MARK_KEY = "people-sync.contact"
 FIELDS = "names,phoneNumbers,emailAddresses,addresses,birthdays,clientData"
 LINKS_SQL = """
-SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.birthday,
+SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, p.birthday,
   g.source_id AS google_id
 FROM people p
 JOIN person_accounts g ON g.person_id = p.id AND g.platform = 'google_contacts'
@@ -120,10 +120,16 @@ def google_state(person: dict) -> dict:
 
 def soma_state(person: dict, phones: list, emails: list, addresses: list) -> dict:
     """The same fields from soma rows, primary values first."""
+    given = nicknames.given(person, _text(person.get("first_name")))
     first = sorted(phones, key=lambda r: -(r.get("is_primary") or 0))
     first_emails = sorted(emails, key=lambda r: -(r.get("is_primary") or 0))
     return {
         "names": {ours: _text(person.get(col)) for ours, _, col in NAME_KEYS},
+        "export_names": {
+            "given": given,
+            "middle": _text(person.get("middle_name")),
+            "family": _text(person.get("last_name")),
+        },
         "name": person.get("name"),
         "phones": {
             phone_key(r["number"]): {"number": r["number"], "label": r.get("label")} for r in first
@@ -184,6 +190,10 @@ def diff(soma: dict, google: dict, status: str) -> list[dict]:
         items.append({"kind": kind, "field": field, "key": key, "google": g, "soma": s})
 
     g_names, s_names = google["names"], soma["names"]
+    g_names = dict(g_names)
+    projected = soma.get("export_names", s_names)
+    if projected != s_names and g_names["given"] == projected["given"]:
+        g_names["given"] = s_names["given"]
     if any(g_names.values()) and g_names != s_names:
         conflict = None
         if any(s_names.values()):
@@ -228,7 +238,8 @@ def item_id(resource: str, it: dict) -> str:
 
 def to_google(state: dict) -> dict:
     """People API fields for a soma state; masks names, phones, emails, addresses, birthdays."""
-    names = {theirs: state["names"][ours] for ours, theirs, _ in NAME_KEYS if state["names"][ours]}
+    projected = state.get("export_names", state["names"])
+    names = {theirs: projected[ours] for ours, theirs, _ in NAME_KEYS if projected[ours]}
     if not names and state.get("name"):
         names = {"unstructuredName": state["name"]}
     date = None
@@ -434,10 +445,13 @@ def _show(item: dict) -> str:
     return f"{item['kind']} {item['field']}: {value}{soma}{labels}"
 
 
-def run(people: list[str], apply: bool, accept: dict[str, str], output: str | None) -> None:
+def run(
+    people: list[str], apply: bool, accept: dict[str, str], output: str | None, nickname_file=None
+) -> None:
     rows = somadata.sql(LINKS_SQL)
     if people:
         rows = [r for r in rows if r["id"] in people]
+    rows = nicknames.review(rows, nickname_file)
     states = soma_states(rows)
     contacts = push.read(list(dict.fromkeys(r["google_id"] for r in rows)))
     today = somadata.now_iso()[:10]
@@ -530,9 +544,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--apply", action="store_true", help="write adds and decisions, mark reviewed contacts"
     )
+    parser.add_argument(
+        "--nicknames", help="reviewed nickname decisions JSON (default: XDG config)"
+    )
     args = parser.parse_args(argv)
     accept = json.load(open(args.accept)) if args.accept else {}
     bad = {k: v for k, v in accept.items() if v not in ("google", "soma")}
     if bad:
         parser.error(f"decisions must be 'google' or 'soma': {sorted(bad)[:3]}")
-    run(args.person, args.apply, accept, args.output)
+    if args.nicknames:
+        run(args.person, args.apply, accept, args.output, args.nicknames)
+    else:
+        run(args.person, args.apply, accept, args.output)
