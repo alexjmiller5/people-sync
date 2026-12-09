@@ -225,6 +225,29 @@ Files are uploaded and read through `/v1/files/<key>`. Soma owns the
 retained photos and source snapshots; this client never holds provider
 storage credentials. Existing `r2_key` values remain stable references.
 
+## Optional Notion mirror
+
+Put the mirror selectors in `$XDG_CONFIG_HOME/people-sync/notion.json` (default
+`~/.config/people-sync/notion.json`):
+
+```json
+{
+  "people_data_source": "<people-data-source-id>",
+  "relations": {
+    "Related database": ["<data-source-id>", "<relation-property-id>"]
+  }
+}
+```
+
+Omit either key to disable that part of the integration. The People data source
+is used when anchoring new people in Notion and when checking incoming
+self-relations during a merge. The relation map lists other data sources to
+check during a merge. Supply `NOTION_API_TOKEN` through your existing credential
+supplier. The JSON file holds selectors only. For existing installations,
+`PEOPLE_SYNC_NOTION_PEOPLE_DS` and `PEOPLE_SYNC_NOTION_RELATIONS` each override
+the corresponding file setting when present. An empty override disables that
+setting.
+
 ## Browser and login configuration
 
 `people-sync list spotify` reads the signed-in user's followers and following

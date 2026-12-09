@@ -26,7 +26,7 @@ import sys
 import httpx
 import structlog
 
-from people_sync import somadata, match, notion_people
+from people_sync import somadata, match, notion_people, notion_settings
 from people_sync.google_cleanup import user_groups
 
 log = structlog.get_logger(__name__)
@@ -40,7 +40,7 @@ CIRCLE_ALIASES = {"ΣAE": "SAE"}
 # Notion DBs whose one-way relation to People never shows on the People page.
 # `merge` never writes to Notion: it reads the loser page's own relations, queries
 # these DBs (plus People's own one-way self relations) and prints every anchor
-# for a manual re-point. The user supplies them as PEOPLE_SYNC_NOTION_RELATIONS,
+# for a manual re-point. Configure them in notion.json or PEOPLE_SYNC_NOTION_RELATIONS,
 # a JSON object of {"<label>": ["<data_source_id>", "<relation property id>"]} -
 # property IDs, not names, so a rename in Notion cannot silently turn a query
 # into a no-op.
@@ -48,15 +48,18 @@ RELATIONS_ENV = "PEOPLE_SYNC_NOTION_RELATIONS"
 
 
 def notion_relations() -> dict[str, tuple[str, str]]:
-    raw = os.environ.get(RELATIONS_ENV)
-    if not raw:
-        return {}
-    parsed = json.loads(raw)
+    if RELATIONS_ENV in os.environ:
+        source = RELATIONS_ENV
+        raw = os.environ[RELATIONS_ENV]
+        parsed = json.loads(raw) if raw else {}
+    else:
+        source = "relations in notion.json"
+        parsed = notion_settings.read().get("relations", {})
     if not isinstance(parsed, dict) or not all(
         isinstance(v, list) and len(v) == 2 and all(isinstance(x, str) for x in v)
         for v in parsed.values()
     ):
-        raise ValueError(f"{RELATIONS_ENV} must map labels to [data_source_id, property_id]")
+        raise ValueError(f"{source} must map labels to [data_source_id, property_id]")
     return {k: (v[0], v[1]) for k, v in parsed.items()}
 
 
@@ -460,7 +463,7 @@ def report_notion_relations(loser_id: str) -> None:
     """Print every Notion relation still anchored on the loser page, then one line
     saying whether that list is complete: a check that did not run, or failed
     partway, must never read as "no relations"."""
-    people_ds = os.environ.get(notion_people.DATA_SOURCE_ENV)
+    people_ds = notion_people.people_data_source()
     configured = notion_relations()
     if not people_ds and not configured:
         print("NOTION RELATIONS NOT CHECKED: Notion is not configured")
@@ -472,7 +475,7 @@ def report_notion_relations(loser_id: str) -> None:
     page_id = _dashed(loser_id)
     gaps, seen = [], set()
     if not configured:
-        gaps.append(f"{RELATIONS_ENV} is not set, one-way relations from other databases")
+        gaps.append(f"set relations in notion.json or {RELATIONS_ENV} to check other databases")
 
     def show(related_id: str, line: str) -> None:
         if related_id.replace("-", "") not in seen:
