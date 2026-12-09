@@ -645,7 +645,8 @@ def test_apply_without_a_photo_uploads_nothing(world, capsys):
     link.assert_called_once()
 
 
-def test_upload_photo_sends_the_bytes_on_stdin_never_on_argv(mocker):
+def test_upload_photo_sends_the_bytes_on_stdin_never_on_argv(mocker, monkeypatch):
+    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
     seen = []
 
     def run(argv, input=None, **kw):
@@ -653,7 +654,7 @@ def test_upload_photo_sends_the_bytes_on_stdin_never_on_argv(mocker):
         out = {"photos": [OWN_PHOTO]} if argv[1:3] == ["contacts", "raw"] else {}
         return subprocess.CompletedProcess(argv, 0, json.dumps(out), "")
 
-    mocker.patch("people_sync.port.subprocess.run", side_effect=run)
+    mocker.patch("people_sync.google.subprocess.run", side_effect=run)
     port.upload_photo("people/c7", IMAGE)
     (argv, stdin), (readback, _) = seen
     assert argv[:6] == ["gog", *PHOTO_CALL]
@@ -666,9 +667,10 @@ def test_upload_photo_sends_the_bytes_on_stdin_never_on_argv(mocker):
     assert readback[1:4] == ["contacts", "raw", "people/c7"]
 
 
-def test_upload_photo_reports_a_failed_gog_call_without_its_output(mocker):
+def test_upload_photo_reports_a_failed_gog_call_without_its_output(mocker, monkeypatch):
+    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
     failed = subprocess.CompletedProcess([], 1, '{"error": "people/c9 x"}', "boom")
-    mocker.patch("people_sync.port.subprocess.run", return_value=failed)
+    mocker.patch("people_sync.google.subprocess.run", return_value=failed)
     with pytest.raises(port.PhotoError) as exc:
         port.upload_photo("people/c7", IMAGE)
     assert str(exc.value) == "updateContactPhoto through gog failed"

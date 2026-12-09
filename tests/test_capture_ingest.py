@@ -254,7 +254,7 @@ def test_cli_consumes_filtered_linkedin_bytes(monkeypatch, tmp_path, retained):
 
 
 def google_run(cmd):
-    if cmd[2] == "list":
+    if cmd[1] == "list":
         if "--page" in cmd:
             raise RuntimeError("synthetic-secret")
         return json.dumps(
@@ -267,7 +267,7 @@ def google_run(cmd):
                 "nextPageToken": "synthetic-secret",
             }
         )
-    if cmd[3] == "people/c2":
+    if cmd[2] == "people/c2":
         raise RuntimeError("synthetic-secret")
     return json.dumps(
         {
@@ -288,7 +288,7 @@ def google_run(cmd):
 
 
 def test_google_preserves_source_values_and_partial_outcomes(monkeypatch, retained):
-    monkeypatch.setattr(sources, "_run", google_run)
+    monkeypatch.setattr(sources, "run_google", google_run)
     payload = sources.collect_google()
     assert payload["complete"] is False
     assert payload["pages"][0]["has_next"] is True
@@ -314,7 +314,7 @@ def test_google_preserves_source_values_and_partial_outcomes(monkeypatch, retain
 @pytest.mark.parametrize("source", ["google", "apple"])
 def test_contacts_archive_failure_blocks_parse_and_ledger(monkeypatch, retained, source):
     if source == "google":
-        monkeypatch.setattr(sources, "_run", google_run)
+        monkeypatch.setattr(sources, "run_google", google_run)
     else:
         monkeypatch.setattr(sources, "_db_paths", lambda: [])
     monkeypatch.setattr(photos, "get_object", lambda key: b"mismatch")
@@ -378,7 +378,7 @@ def test_apple_source_epoch_and_offset_replay_without_local_timezone(monkeypatch
     ],
 )
 def test_checksum_valid_contacts_cannot_bypass_privacy(monkeypatch, retained, injection):
-    monkeypatch.setattr(sources, "_run", google_run)
+    monkeypatch.setattr(sources, "run_google", google_run)
     capture = sources.contacts_capture("google", sources.collect_google())
     capture["payload"]["pages"][0]["entries"][0]["person"].update(injection)
     capture["payload_sha256"] = hashlib.sha256(captures.encode(capture["payload"])).hexdigest()
@@ -455,11 +455,11 @@ def test_capture_key_seam_is_not_serialized_to_ledger(monkeypatch):
 
 def test_google_cycle_and_bad_declared_value_remain_explicit(monkeypatch, retained, capsys):
     def run(cmd):
-        if cmd[2] == "list":
+        if cmd[1] == "list":
             return '{"contacts":[{"resource":"people/c1"}],"nextPageToken":"synthetic-secret"}'
         return '{"names":[{"displayName":"synthetic@example.com"}]}'
 
-    monkeypatch.setattr(sources, "_run", run)
+    monkeypatch.setattr(sources, "run_google", run)
     payload = sources.collect_google()
     assert payload["complete"] is False
     assert len(payload["pages"]) == 3
@@ -528,7 +528,7 @@ def test_contacts_replay_is_pure_and_yearless_birthday_is_deterministic(monkeypa
         pytest.fail("offline replay caused an external effect")
 
     for module, names in (
-        (sources, ["_run", "_db_paths"]),
+        (sources, ["_run", "run_google", "_db_paths"]),
         (photos, ["get_object", "put_object", "fetch_url_photo"]),
         (somadata, ["sql", "insert"]),
         (notion_people, ["create_stub"]),
@@ -564,7 +564,7 @@ def test_apple_query_uses_source_epoch_and_never_selects_contact_values():
 
 
 def test_collection_policy_cannot_be_removed_from_contacts_capture(monkeypatch):
-    monkeypatch.setattr(sources, "_run", google_run)
+    monkeypatch.setattr(sources, "run_google", google_run)
     capture = sources.contacts_capture("google", sources.collect_google())
     capture["exclusions"] = []
     assert replay.replay_capture(capture)["status"] == "invalid"

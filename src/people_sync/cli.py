@@ -18,6 +18,7 @@ from people_sync import (
     changes,
     comm,
     contact,
+    google,
     google_cleanup,
     ledger,
     match,
@@ -625,6 +626,13 @@ DELEGATES = {
 
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
+    try:
+        _dispatch(argv)
+    except google.ConfigurationError as error:
+        raise SystemExit(str(error)) from None
+
+
+def _dispatch(argv: list[str]) -> None:
     if argv[:2] == ["photos", "pick"]:
         pick.main(argv[2:])
         return
