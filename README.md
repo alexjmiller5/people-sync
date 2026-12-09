@@ -204,9 +204,11 @@ These cannot be codified:
   with the People API enabled. Import that client into gog under its own name
   with `gog auth credentials set --client people-sync <client-file>`. Enroll
   the intended account interactively with
-  `gog auth add <account> --client people-sync --services contacts` and use the
-  OS Keychain or supported secure keyring. Use the same enrollment procedure on
-  a replacement machine or after an `invalid_grant`.
+  `gog auth add <account> --client people-sync --services people --extra-scopes https://www.googleapis.com/auth/contacts`.
+  The `people` service supplies sign-in identity. Adding the Contacts scope
+  explicitly avoids the other-contacts and directory scopes in gog's
+  `contacts` preset. Use the OS Keychain or a supported secure keyring.
+  Repeat this enrollment on a replacement machine or after an `invalid_grant`.
 - Set `PEOPLE_SYNC_GOOGLE_COMMAND` to the JSON argv of the enrolled
   gog-compatible command, such as
   `["gog","--client=people-sync","--account=<account>"]`, or use the
