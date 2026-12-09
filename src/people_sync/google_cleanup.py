@@ -46,9 +46,8 @@ def norm(s: str | None) -> str:
 def user_groups() -> dict[str, str]:
     """{contactGroups/<id>: label name} for the user's OWN labels (system ones are Google's)."""
     out = json.loads(
-        sources._run(
+        sources.run_google(
             [
-                "gog",
                 "api",
                 "call",
                 "people",
@@ -112,7 +111,7 @@ def org_key(orgs: list[dict]) -> list[tuple[str, str]]:
 
 def live_orgs(resource_name: str) -> list[dict]:
     """What Google holds RIGHT NOW - the ledger's raw is only a snapshot of the last ingest."""
-    person = json.loads(sources._run(["gog", "contacts", "raw", resource_name, "-j", "--no-input"]))
+    person = json.loads(sources.run_google(["contacts", "raw", resource_name, "-j", "--no-input"]))
     return [o for o in (person.get("organizations") or []) if o.get("name") or o.get("title")]
 
 
@@ -127,9 +126,8 @@ def clear(
         print(f"  SKIP org on {resource_name}: changed in Google since the last ingest")
         orgs = []
     for group_rn, _ in labels:
-        sources._run(
+        sources.run_google(
             [
-                "gog",
                 "api",
                 "call",
                 "people",
@@ -147,9 +145,8 @@ def clear(
         )
     if not orgs:
         return False
-    sources._run(
+    sources.run_google(
         [
-            "gog",
             "contacts",
             "update",
             resource_name,

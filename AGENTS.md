@@ -24,7 +24,8 @@ src/people_sync/
   somadata.py      the ONLY soma write path (shells out to the `soma` CLI)
   ledger.py        people_sync_records upserts, keyed <source>:<source_id>
   parsers.py       instagram / facebook / snapchat / linkedin export parsers
-  sources.py       google (via gog) and apple (local AddressBook sqlite) ingests
+  sources.py       google (via google.py) and apple (local AddressBook sqlite) ingests
+  google.py        dedicated Google Contacts command routing; all Google calls use this
   match.py         conservative auto-linker
   changes.py       read-only report of changed values on matched records (history)
   photos.py        Soma profile-photo storage, sha256-deduped, plus per-platform fetchers
@@ -562,6 +563,12 @@ row's parts (`name_parts`); Apple name fields are only compared and flagged.
 Phone types come from `PHONE_TYPES`; anything else is `mobile`, reported as
 assumed. Distinct values from several cards merge by digits (NANP leading 1
 ignored) and casefolded email.
+
+All live Google Contacts commands use the gog-compatible argv configured by
+`PEOPLE_SYNC_GOOGLE_COMMAND` or `programs.people-sync.googleCommand`. Enroll the
+command with a project-owned Contacts-only client and a secure keyring.
+Missing configuration stops Google calls, and inherited access tokens cannot
+override the enrolled command.
 
 Apply creates ONE contact per `gog contacts batch create --from-file -` call
 (gog promises no input/output order inside a batch; stdin keeps the body off

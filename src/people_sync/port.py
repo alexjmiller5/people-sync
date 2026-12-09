@@ -28,11 +28,10 @@ import base64
 import json
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass, field
 
-from people_sync import comm, nicknames, reconcile, somadata
+from people_sync import comm, google, nicknames, reconcile, somadata
 
 CANDIDATES_SQL = """
 SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, a.source_id AS apple_id
@@ -297,12 +296,7 @@ def plan_person(rows: list[dict], cards: list[dict], books: list[str] = ()) -> P
 
 
 def _gog(args: list[str], stdin: str | None = None) -> str:
-    proc = subprocess.run(
-        ["gog", *args, "-j", "--no-input", "--gmail-no-send"],
-        input=stdin,
-        capture_output=True,
-        text=True,
-    )
+    proc = google.run([*args, "-j", "--no-input", "--gmail-no-send"], input=stdin)
     if proc.returncode != 0:
         # The output can hold contact values: only a resource name leaves it.
         found = re.search(r"people/c[0-9A-Za-z_-]+", proc.stdout or "")

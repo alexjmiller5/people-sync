@@ -97,6 +97,7 @@ Environment variables, all optional except where a command needs them:
 | `PEOPLE_SYNC_CDP_APPROVE_COMMAND` | attach on a real profile | a command that answers the browser's remote-debugging prompt |
 | `PEOPLE_SYNC_CREDENTIAL_COMMAND`, `PEOPLE_SYNC_EMAIL_CODE_COMMAND`, `PEOPLE_SYNC_SMS_CODE_COMMAND` | `login` | commands that print a login's credentials / one-time codes; unset = `login` only verifies an existing session |
 | `SOMA_COMM_HUB_TOKEN` | `comm import`, `comm refresh` only | the stream credential used instead of `SOMA_HUB_TOKEN`: exact append/read on the four `comm_*` streams; batch authorization must be available before narrowing. Refresh requires `SOMA_HUB_URL` and reads bounded `/records` pages, never archive SQL/replay. Unset = `SOMA_HUB_TOKEN`; refused appends stay in the outbox and failed reads use the local mirror |
+| `PEOPLE_SYNC_GOOGLE_COMMAND` | Google Contacts operations | JSON argv of the dedicated enrolled gog-compatible client. Required for live Google Contacts operations. |
 | `PEOPLE_SYNC_ADDRESSBOOK_HOST` | `comm`, `port google` | ssh host whose macOS address book is also read (read-only, in memory) to resolve participants and read the cards to port; unset = this Mac's address book only |
 | `XDG_STATE_HOME` | everything | private state root (`.../people-sync/`: capture cache, scrape counters, halt screenshots, the WhatsApp id map, `comm/comm.sqlite`) |
 
