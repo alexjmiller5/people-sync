@@ -55,13 +55,13 @@ flake.nix          packages.default (the CLI)
 
 `flake.nix` also exports `homeModules.default` (`programs.people-sync`): it
 installs the CLI wrapped with the operator's settings (CDP endpoint,
-credential/code commands, Notion data-source ids) and exposes
+credential/code commands) and exposes
 `skills/people-sync` at `$XDG_DATA_HOME/people-sync/skills/people-sync`. Those
 settings are the only things a user's config supplies; anything else an
 operator has to hand-write in their config is a missing option here. The
 Notion People data-source id and the People-related databases are user facts
-and come from `PEOPLE_SYNC_NOTION_PEOPLE_DS` / `PEOPLE_SYNC_NOTION_RELATIONS`,
-never from code.
+and live in the optional `people-sync/notion.json` config. Explicit environment
+values `PEOPLE_SYNC_NOTION_PEOPLE_DS` / `PEOPLE_SYNC_NOTION_RELATIONS` override it.
 
 `flake.nix` exposes `packages.<system>.default`: the `people-sync` CLI,
 built with plain `buildPythonApplication` (all three runtime deps ship as

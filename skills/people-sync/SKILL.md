@@ -36,7 +36,7 @@ development. Soma is the estate it writes into (`soma-map` /
 - **Nothing links an account to a person without the user's word**, except
   the exact-name auto-matcher (Step 2), whose links are recorded and
   reversible.
-- **Notion is optional.** With `PEOPLE_SYNC_NOTION_PEOPLE_DS` set, a new
+- **Notion is optional.** With a People data source configured in `people-sync/notion.json` or the environment, a new
   person's `people.id` is their Notion People page id (dash-stripped) and
   `new-person` creates the stub page first, which keeps Notion relations
   resolvable. Without it, ids are minted locally in the same shape and
@@ -90,8 +90,8 @@ Environment variables, all optional except where a command needs them:
 | Variable | Used by | Meaning |
 |---|---|---|
 | `SOMA_HUB_URL`, `SOMA_HUB_TOKEN` | captures, photos, scrape, list | the soma file service (scoped `files:*` grants for `profiles/`, `photos/records/`, `photos/people/`) |
-| `NOTION_API_TOKEN`, `PEOPLE_SYNC_NOTION_PEOPLE_DS` | `new-person` | the Notion connection and the People data-source id it creates stubs in |
-| `PEOPLE_SYNC_NOTION_RELATIONS` | `reconcile merge` | JSON `{"<label>": ["<data_source_id>", "<relation property id>"]}` of the DBs with a one-way relation to People (two-way ones show on the loser page itself); unset = the merge report says those were not checked |
+| `NOTION_API_TOKEN`, `PEOPLE_SYNC_NOTION_PEOPLE_DS` | `new-person` | existing credential supplier and optional override for `people_data_source` in `people-sync/notion.json` |
+| `PEOPLE_SYNC_NOTION_RELATIONS` | `reconcile merge` | JSON `{"<label>": ["<data_source_id>", "<relation property id>"]}` of the DBs with a one-way relation to People (two-way ones show on the loser page itself); overrides `relations` in `people-sync/notion.json`; absent config leaves this check incomplete |
 | `PEOPLE_SYNC_CDP_ENDPOINT` | login, scrape, list | `host:port` of a Chrome DevTools endpoint to attach to (a dedicated-profile Chrome, no approval prompt) |
 | `PEOPLE_SYNC_CDP_TARGET` | login, scrape, list | attach to one caller-owned tab and leave it open |
 | `PEOPLE_SYNC_CDP_APPROVE_COMMAND` | attach on a real profile | a command that answers the browser's remote-debugging prompt |
