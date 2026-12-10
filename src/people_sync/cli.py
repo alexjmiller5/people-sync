@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+from uuid import uuid4
 from datetime import date
 from pathlib import Path
 
@@ -21,7 +22,6 @@ from people_sync import (
     google_cleanup,
     ledger,
     match,
-    notion_people,
     photo_review,
     photos,
     pick,
@@ -208,20 +208,8 @@ def cmd_queue(args: argparse.Namespace) -> None:
 
 
 def cmd_new_person(args: argparse.Namespace) -> None:
-    try:
-        person_id, page_id = notion_people.new_person_id(args.name)
-    except RuntimeError as e:
-        sys.exit(str(e))
-    try:
-        somadata.insert("people", [{"id": person_id, "name": args.name}])
-    except Exception:
-        if page_id:
-            print(
-                f"orphaned notion page {page_id}: created but soma insert failed; "
-                "re-run with this id or delete the page",
-                file=sys.stderr,
-            )
-        raise
+    person_id = uuid4().hex
+    somadata.insert("people", [{"id": person_id, "name": args.name}])
     print(person_id)
 
 
@@ -512,7 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     queue_p = sub.add_parser("queue", help="list pending ledger records for triage")
     queue_p.set_defaults(func=cmd_queue)
 
-    new_person = sub.add_parser("new-person", help="create a Notion People stub + soma row")
+    new_person = sub.add_parser("new-person", help="create a Soma people row")
     new_person.add_argument("--name", required=True)
     new_person.set_defaults(func=cmd_new_person)
 

@@ -9,12 +9,6 @@ from people_sync.scrape import cdp
 from people_sync.scrape import login as scrape_login
 
 
-@pytest.fixture(autouse=True)
-def _notion_configured(monkeypatch):
-    """These tests exercise the Notion-anchored id path; local ids are covered elsewhere."""
-    monkeypatch.setenv("PEOPLE_SYNC_NOTION_PEOPLE_DS", "ds-synthetic")
-
-
 @pytest.mark.parametrize("source", ["instagram", "facebook", "snapchat", "linkedin"])
 def test_ingest_exports_replay_verified_bytes(source, monkeypatch, tmp_path, capsys):
     from people_sync import photos, ledger
@@ -123,51 +117,19 @@ def test_queue_query_orders_suggested_first_and_joins_person_name():
     assert rows[1][-1] is None
 
 
-def test_new_person_creates_stub_inserts_dashstripped_row_and_prints_id(
-    mocker, monkeypatch, capsys
-):
-    monkeypatch.setenv("NOTION_API_TOKEN", "test-token")
-    create = mocker.patch(
-        "people_sync.notion_people.create_stub",
-        return_value="1a80-3953-a8af-80ab-000bfe407316",
-    )
+def test_new_person_inserts_a_generated_id_even_with_old_settings(mocker, monkeypatch, capsys):
+    monkeypatch.setenv("NOTION_API_TOKEN", "unused")
+    monkeypatch.setenv("PEOPLE_SYNC_NOTION_PEOPLE_DS", "old-data-source")
+    request = mocker.patch("httpx.post", side_effect=AssertionError("unexpected HTTP call"))
     insert = mocker.patch("people_sync.somadata.insert")
 
     cli.main(["new-person", "--name", "Test Person"])
 
-    create.assert_called_once_with("Test Person")
-    table, rows = insert.call_args.args
-    assert table == "people"
-    assert rows == [{"id": "1a803953a8af80ab000bfe407316", "name": "Test Person"}]
-    assert capsys.readouterr().out.strip() == "1a803953a8af80ab000bfe407316"
-
-
-def test_new_person_exits_with_clear_error_when_token_missing(monkeypatch, mocker):
-    monkeypatch.delenv("NOTION_API_TOKEN", raising=False)
-    insert = mocker.patch("people_sync.somadata.insert")
-
-    with pytest.raises(SystemExit):
-        cli.main(["new-person", "--name", "Test Person"])
-
-    insert.assert_not_called()
-
-
-def test_new_person_reports_orphaned_page_and_reraises_when_insert_fails(
-    mocker, monkeypatch, capsys
-):
-    monkeypatch.setenv("NOTION_API_TOKEN", "test-token")
-    mocker.patch(
-        "people_sync.notion_people.create_stub",
-        return_value="1a80-3953-a8af-80ab-000bfe407316",
-    )
-    mocker.patch("people_sync.somadata.insert", side_effect=RuntimeError("soma insert failed"))
-
-    with pytest.raises(RuntimeError, match="soma insert failed"):
-        cli.main(["new-person", "--name", "Test Person"])
-
-    err = capsys.readouterr().err
-    assert "1a80-3953-a8af-80ab-000bfe407316" in err
-    assert "soma insert failed" in err
+    request.assert_not_called()
+    person_id = capsys.readouterr().out.strip()
+    assert len(person_id) == 32
+    assert int(person_id, 16)
+    insert.assert_called_once_with("people", [{"id": person_id, "name": "Test Person"}])
 
 
 def test_scrape_passes_endpoint_data_dir_and_approve_command_through(mocker, capsys, monkeypatch):

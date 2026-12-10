@@ -183,7 +183,7 @@ def test_interrupted_public_classification_refuses_personal_writes(db, monkeypat
     def forbidden(*args, **kwargs):
         pytest.fail("personal side effect before public ownership was checked")
 
-    monkeypatch.setattr(reconcile.notion_people, "new_person_id", forbidden)
+    monkeypatch.setattr(reconcile, "uuid4", forbidden)
     monkeypatch.setattr(somadata, "insert", forbidden)
     if operation == "create":
         args = ["create", "instagram:synthetic_van", "--name", "Synthetic Coffee Van", "--apply"]

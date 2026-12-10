@@ -59,7 +59,7 @@ uv run python -m people_sync <command>
 | `replay --input <capture.json> [--compare <prev>] [--output <p>]` | Parses a retained capture offline into a proposal, with no network and no estate writes |
 | `match` | Auto-links unambiguous pending records to existing people and writes their `person_accounts` rows |
 | `queue` | Prints the pending triage queue as JSON, suggestions first |
-| `new-person --name <name>` | Creates the soma `people` row; with a Notion People data source configured, a Notion stub page comes first and its id becomes the row id |
+| `new-person --name <name>` | Creates a Soma `people` row with a generated ID |
 | `photos store --person <id> --platform <p> --file <path>` | Stores a profile photo in R2 and appends a `person_photos` row, deduped by sha256 |
 | `photos rekey [--apply]` | Copies photos stored under a key a client cannot request (legacy `?`, `=`, quotes) to the safe key, verifies the sha256, and repoints their rows with provenance; dry run by default, the old object stays |
 | `login <platform>` | Signs the browser's profile into a platform at human pace (TOTP / SMS / mailed codes via the wired commands); idempotent |
@@ -212,8 +212,6 @@ only and no plaintext:
 - `SOMA_HUB_URL` and `SOMA_HUB_TOKEN` - the soma file service URL and
   a dedicated client token with read/write grants for `photos/people/`,
   `photos/records/`, and `profiles/`.
-- `NOTION_API_TOKEN` - dedicated Notion connection token for People stub insertion
-  and the relation reads performed by `reconcile merge`.
 
 Run anything that needs them through 1Password:
 
@@ -224,29 +222,6 @@ op run --env-file=.env.tpl -- uv run python -m people_sync <command>
 Files are uploaded and read through `/v1/files/<key>`. Soma owns the
 retained photos and source snapshots; this client never holds provider
 storage credentials. Existing `r2_key` values remain stable references.
-
-## Optional Notion mirror
-
-Put the mirror selectors in `$XDG_CONFIG_HOME/people-sync/notion.json` (default
-`~/.config/people-sync/notion.json`):
-
-```json
-{
-  "people_data_source": "<people-data-source-id>",
-  "relations": {
-    "Related database": ["<data-source-id>", "<relation-property-id>"]
-  }
-}
-```
-
-Omit either key to disable that part of the integration. The People data source
-is used when anchoring new people in Notion and when checking incoming
-self-relations during a merge. The relation map lists other data sources to
-check during a merge. Supply `NOTION_API_TOKEN` through your existing credential
-supplier. The JSON file holds selectors only. For existing installations,
-`PEOPLE_SYNC_NOTION_PEOPLE_DS` and `PEOPLE_SYNC_NOTION_RELATIONS` each override
-the corresponding file setting when present. An empty override disables that
-setting.
 
 ## Browser and login configuration
 
@@ -290,8 +265,6 @@ programs.people-sync = {
   enable = true;
   endpoint = "127.0.0.1:9222";            # the Chrome the browser commands attach to
   credentialCommand = "my-login-secrets"; # optional: `login` types; unset = verify only
-  notion.peopleDataSource = "<data_source_id>";
-  notion.relations.Gifts = [ "<data_source_id>" "<relation property id>" ];
   addressBookHost = "other-mac";          # optional: resolve `comm` participants with that Mac's contacts too
 };
 ```
@@ -430,19 +403,6 @@ bypass an existing attempt. If the relationship is still present, it remains
 unknown and stops. Unattempted targets require a new plan and approval. A partial
 resume exits 2; refusals/errors exit 1; interruption exits 130. Success prints
 verified and unattempted counts. Unsupported batches never report completion.
-
-## Notion credential boundary
-
-People Sync owns a dedicated internal connection with Read content and
-Insert content only. Connect exactly People, Gifts, Quotes, Trips and
-Calendar. No Update content, comments, user information or agent access.
-Notion applies those capabilities to every connected database, so Insert
-content also applies to the four relation-check databases; the application
-creates pages only in People. `NOTION_API_TOKEN` comes from this project's
-environment, including the installed mini wrapper. Stub creation references
-the stable `title` property ID. Relation checks are read-only; human
-operators re-point relations and handle deletions.
-
 
 ### Keep public social accounts outside personal relationships
 

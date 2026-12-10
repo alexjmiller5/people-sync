@@ -508,7 +508,7 @@ def test_apple_revalidation_rejects_unsafe_or_ambiguous_inputs(row, retained):
 
 def test_contacts_replay_is_pure_and_yearless_birthday_is_deterministic(monkeypatch):
     from datetime import datetime
-    from people_sync import somadata, notion_people
+    from people_sync import somadata
 
     epoch = (datetime(1604, 5, 2) - datetime(2001, 1, 1)).total_seconds()
     capture = sources.contacts_capture(
@@ -531,7 +531,6 @@ def test_contacts_replay_is_pure_and_yearless_birthday_is_deterministic(monkeypa
         (sources, ["_run", "_db_paths"]),
         (photos, ["get_object", "put_object", "fetch_url_photo"]),
         (somadata, ["sql", "insert"]),
-        (notion_people, ["create_stub"]),
     ):
         for name in names:
             monkeypatch.setattr(module, name, forbidden)
