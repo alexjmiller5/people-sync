@@ -30,7 +30,7 @@ person in the loop.
 Runtime dependencies outside Python:
 
 - The `soma` CLI - the only write path to the people estate.
-- A dedicated, enrolled `gog` CLI - Google People API access for `ingest google`, `port google`
+- The `gog` CLI - Google People API access for `ingest google`, `port google`
   (contacts and their photos), `push google` and Google photo fetches.
 - macOS with Contacts data for `ingest apple` (reads the local AddressBook
   SQLite copies read-only).
@@ -200,22 +200,9 @@ These cannot be codified:
 - **Full Disk Access for `ingest apple`.** The first read of the Apple
   Contacts databases triggers a macOS TCC prompt; the invoking terminal needs
   Full Disk Access granted in System Settings before the ingest can see them.
-- **Google OAuth consent.** Create a desktop OAuth client in a project you own
-  with the People API enabled. Import that client into gog under its own name
-  with `gog auth credentials set --client people-sync <client-file>`. Enroll
-  the intended account interactively with
-  `gog auth add <account> --client people-sync --services people --extra-scopes https://www.googleapis.com/auth/contacts`.
-  The `people` service supplies sign-in identity. Adding the Contacts scope
-  explicitly avoids the other-contacts and directory scopes in gog's
-  `contacts` preset. Use the OS Keychain or a supported secure keyring.
-  Repeat this enrollment on a replacement machine or after an `invalid_grant`.
-- Set `PEOPLE_SYNC_GOOGLE_COMMAND` to the JSON argv of the enrolled
-  gog-compatible command, such as
-  `["gog","--client=people-sync","--account=<account>"]`, or use the
-  Home Manager `programs.people-sync.googleCommand` list option. If your shell
-  wraps gog with shared auth, use the absolute path to its native executable.
-  Pass only the client and account selectors. Google commands require this
-  setting and ignore inherited `GOG_ACCESS_TOKEN`.
+- **Google OAuth consent.** `gog` holds its own credentials; a first run (or
+  an `invalid_grant` after a revoked token) needs an interactive
+  re-authorization in a human's own terminal.
 
 ## Secrets
 

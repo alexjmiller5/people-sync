@@ -54,8 +54,6 @@
             PEOPLE_SYNC_SMS_CODE_COMMAND = cfg.smsCodeCommand;
             PEOPLE_SYNC_NOTION_PEOPLE_DS = cfg.notion.peopleDataSource;
             PEOPLE_SYNC_ADDRESSBOOK_HOST = cfg.addressBookHost;
-            PEOPLE_SYNC_GOOGLE_COMMAND =
-              if cfg.googleCommand == null then null else builtins.toJSON cfg.googleCommand;
             PEOPLE_SYNC_NOTION_RELATIONS =
               if cfg.notion.relations == { } then null else builtins.toJSON cfg.notion.relations;
           };
@@ -104,12 +102,6 @@
               type = lib.types.nullOr lib.types.str;
               default = null;
               description = "Command printing the newest SMS one-time code after $PEOPLE_SYNC_CODE_AFTER.";
-            };
-            googleCommand = lib.mkOption {
-              type = lib.types.nullOr (lib.types.nonEmptyListOf lib.types.str);
-              default = null;
-              example = [ "gog" "--client=people-sync" ];
-              description = "Argv prefix of a gog-compatible command enrolled for Google Contacts. Unset disables Google Contacts operations.";
             };
             addressBookHost = lib.mkOption {
               type = lib.types.nullOr lib.types.str;

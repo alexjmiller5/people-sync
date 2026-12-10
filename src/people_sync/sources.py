@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 import structlog
 
-from people_sync import captures, google, somadata
+from people_sync import captures, somadata
 from people_sync.ledger import Record
 
 log = structlog.get_logger(__name__)
@@ -242,13 +242,6 @@ def _run(cmd: list[str]) -> str:
     return proc.stdout
 
 
-def run_google(args: list[str]) -> str:
-    proc = google.run(args)
-    if proc.returncode != 0:
-        raise RuntimeError("Google Contacts client failed")
-    return proc.stdout
-
-
 def _db_paths() -> list[str]:
     return sorted(glob.glob(_ADDRESSBOOK_GLOB))
 
@@ -274,11 +267,11 @@ def collect_google() -> dict:
     while True:
         page = {"ordinal": len(pages), "status": "complete", "has_next": None, "entries": []}
         pages.append(page)
-        cmd = ["contacts", "list", "-j", "--max", "1000", "--no-input", "--gmail-no-send"]
+        cmd = ["gog", "contacts", "list", "-j", "--max", "1000", "--no-input", "--gmail-no-send"]
         if token:
             cmd += ["--page", token]
         try:
-            data = json.loads(run_google(cmd))
+            data = json.loads(_run(cmd))
             captures._require(isinstance(data, dict) and isinstance(data.get("contacts"), list))
             token = data.get("nextPageToken")
             captures._require(token is None or isinstance(token, str))
@@ -304,7 +297,9 @@ def collect_google() -> dict:
                 _shape(resource, "google-id")
                 entry.update(resource=resource, reason="acquisition-failed")
                 person = json.loads(
-                    run_google(["contacts", "raw", resource, "-j", "--no-input", "--gmail-no-send"])
+                    _run(
+                        ["gog", "contacts", "raw", resource, "-j", "--no-input", "--gmail-no-send"]
+                    )
                 )
                 entry["reason"] = "invalid-source"
                 person = _shape(person, _GOOGLE, filtering=True)

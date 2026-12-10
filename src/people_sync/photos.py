@@ -152,7 +152,7 @@ def fetch_url_photo(url: str, *, halt_on_block: bool = False) -> bytes | None:
 def fetch_google_photo(resource_name: str) -> bytes | None:
     try:
         person = json.loads(
-            sources.run_google(["contacts", "raw", resource_name, "-j", "--no-input"])
+            sources._run(["gog", "contacts", "raw", resource_name, "-j", "--no-input"])
         )
     except (RuntimeError, ValueError):
         log.warning(
