@@ -41,7 +41,7 @@
 
       # `programs.people-sync`: install the CLI wrapped with the facts only the
       # operator knows (which Chrome to attach to, which commands yield
-      # credentials, which Notion data sources are theirs) and put the runbook
+      # credentials) and put the runbook
       # skill where an agent finds it. No secret value is evaluated by Nix.
       homeModules.default = { config, lib, pkgs, ... }:
         let
@@ -52,10 +52,7 @@
             PEOPLE_SYNC_CREDENTIAL_COMMAND = cfg.credentialCommand;
             PEOPLE_SYNC_EMAIL_CODE_COMMAND = cfg.emailCodeCommand;
             PEOPLE_SYNC_SMS_CODE_COMMAND = cfg.smsCodeCommand;
-            PEOPLE_SYNC_NOTION_PEOPLE_DS = cfg.notion.peopleDataSource;
             PEOPLE_SYNC_ADDRESSBOOK_HOST = cfg.addressBookHost;
-            PEOPLE_SYNC_NOTION_RELATIONS =
-              if cfg.notion.relations == { } then null else builtins.toJSON cfg.notion.relations;
           };
           wrapped = pkgs.symlinkJoin {
             name = "people-sync-configured";
@@ -108,17 +105,6 @@
               default = null;
               example = "other-mac";
               description = "ssh host whose macOS address book `comm` and `port google` also read (read-only, in memory) to resolve communication participants and to read the Apple cards they port.";
-            };
-            notion.peopleDataSource = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = "Notion data-source id of the People database `new-person` creates stub pages in.";
-            };
-            notion.relations = lib.mkOption {
-              type = lib.types.attrsOf (lib.types.listOf lib.types.str);
-              default = { };
-              example = { Gifts = [ "<data_source_id>" "<relation property id>" ]; };
-              description = "Notion databases relating to People, checked by `reconcile merge`: label -> [data_source_id, relation property id].";
             };
             skill.enable = lib.mkOption {
               type = lib.types.bool;

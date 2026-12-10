@@ -14,7 +14,7 @@ import pytest
 def offline(monkeypatch):
     import httpx
     import subprocess
-    from people_sync import photos, somadata, ledger, notion_people
+    from people_sync import photos, somadata, ledger
     from people_sync.scrape.cdp import Browser
 
     def forbidden(*args, **kwargs):
@@ -29,7 +29,6 @@ def offline(monkeypatch):
         (somadata, "sql"),
         (somadata, "insert"),
         (ledger, "upsert"),
-        (notion_people, "create_stub"),
         (Browser, "connect"),
     ]:
         monkeypatch.setattr(owner, name, forbidden)

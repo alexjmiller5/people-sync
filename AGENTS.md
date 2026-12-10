@@ -28,7 +28,6 @@ src/people_sync/
   match.py         conservative auto-linker
   changes.py       read-only report of changed values on matched records (history)
   photos.py        Soma profile-photo storage, sha256-deduped, plus per-platform fetchers
-  notion_people.py new person ids: a Notion stub page when configured, else local
   scrape/          CDP harness (cdp.py), human pacing (pace.py), the scrape loop
                    (run.py), per-platform extractors, and the login flow
                    (login.py) with its selector table (login_specs.py)
@@ -58,10 +57,7 @@ installs the CLI wrapped with the operator's settings (CDP endpoint,
 credential/code commands) and exposes
 `skills/people-sync` at `$XDG_DATA_HOME/people-sync/skills/people-sync`. Those
 settings are the only things a user's config supplies; anything else an
-operator has to hand-write in their config is a missing option here. The
-Notion People data-source id and the People-related databases are user facts
-and live in the optional `people-sync/notion.json` config. Explicit environment
-values `PEOPLE_SYNC_NOTION_PEOPLE_DS` / `PEOPLE_SYNC_NOTION_RELATIONS` override it.
+operator has to hand-write in their config is a missing option here.
 
 `flake.nix` exposes `packages.<system>.default`: the `people-sync` CLI,
 built with plain `buildPythonApplication` (all three runtime deps ship as
@@ -386,7 +382,7 @@ tables, not the `people` table.** The `people_sync_` prefix is the project
 name (People Sync): `people_sync_records` is the ingest/resolution ledger and
 `people_sync_profiles` the scraped-profile cache (a complete scrape capture
 restores a tombstoned row; other writers leave tombstones alone). `people`
-is the soma person table they resolve INTO, keyed by Notion page id. Never read one
+is the Soma person table they resolve into, keyed by person ID. Never read one
 expecting the other, and note that `FROM people` is a prefix of
 `FROM people_sync_records` - match table names on a word boundary.
 
@@ -427,10 +423,7 @@ Birthdays are `YYYY-MM-DD`. A source that gives a month and day but no year
 is stored ISO 8601 style as `--MM-DD`; filter with
 `substr(birthday, -5)` when matching a month/day.
 
-`people.id` is always a Notion People page id with the dashes stripped. New
-people therefore get their Notion stub page first and the row second, which is
-exactly what `new-person` does - never insert a `people` row with an invented
-id.
+`new-person` and `reconcile create` generate a 32-character ID for each new Soma person.
 
 ## Triage reconcile (`people-sync reconcile`)
 
@@ -452,17 +445,7 @@ strings become circles verbatim (`CIRCLE_ALIASES` holds the one exception).
 `merge` re-points every other cataloged soma column that references people
 (`catalog_properties.ref_table = 'people'`: quotes, gift recipients, split
 counterparties) before the loser is soft-deleted; estate rules refuse the delete
-while a live row still points at it. `merge` never writes to Notion. It prints
-every Notion anchor on the loser page for a manual re-point: the page's own
-non-empty relation properties (Father, Mother, children lists and the People side
-of every two-way relation; a relation past 25 entries is re-read whole from the
-property endpoint), then pages found by querying the configured one-way relations
-(`PEOPLE_SYNC_NOTION_RELATIONS`) and People's own `single_property` self
-relations (Partner), every query followed through its cursors. One page is printed
-once. The run ends with `NOTION RELATIONS CHECKED: N` only when every read
-succeeded; a missing token, unset relation config or failed read prints
-`NOTION RELATIONS INCOMPLETE` naming what was not checked, so silence never reads
-as "no relations". Without any Notion configuration it prints `NOT CHECKED`.
+while a live row still points at it.
 
 Scripts are importable by their bare module name (`pyproject`'s pytest
 `pythonpath` and ruff `src` both include `scripts`), which is what lets
@@ -748,18 +731,6 @@ keys and rows stay stable. Every upload compares the key in the hub's reply
 with the requested key and fails on any difference, so a recorded key always
 names the stored object. No Cloudflare token or bucket config reaches
 this client. Scrapes validate both settings before opening a source page.
-
-## Notion credential boundary
-
-People Sync owns a dedicated internal connection with Read content and
-Insert content only. Connect exactly People, Gifts, Quotes, Trips and
-Calendar. No Update content, comments, user information or agent access.
-Notion applies those capabilities to every connected database, so Insert
-content also applies to the four relation-check databases; the application
-creates pages only in People. `NOTION_API_TOKEN` comes from this project's
-environment, including the installed mini wrapper. Stub creation references
-the stable `title` property ID. Relation checks are read-only; human
-operators re-point relations and handle deletions.
 
 ## Private review page
 

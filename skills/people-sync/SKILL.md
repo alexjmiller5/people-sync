@@ -36,12 +36,7 @@ development. Soma is the estate it writes into (`soma-map` /
 - **Nothing links an account to a person without the user's word**, except
   the exact-name auto-matcher (Step 2), whose links are recorded and
   reversible.
-- **Notion is optional.** With a People data source configured in `people-sync/notion.json` or the environment, a new
-  person's `people.id` is their Notion People page id (dash-stripped) and
-  `new-person` creates the stub page first, which keeps Notion relations
-  resolvable. Without it, ids are minted locally in the same shape and
-  Notion is never contacted; `reconcile merge` then says its relation check
-  did not run.
+- New people receive a generated Soma person ID.
 
 ## Review authority and identity
 
@@ -90,8 +85,6 @@ Environment variables, all optional except where a command needs them:
 | Variable | Used by | Meaning |
 |---|---|---|
 | `SOMA_HUB_URL`, `SOMA_HUB_TOKEN` | captures, photos, scrape, list | the soma file service (scoped `files:*` grants for `profiles/`, `photos/records/`, `photos/people/`) |
-| `NOTION_API_TOKEN`, `PEOPLE_SYNC_NOTION_PEOPLE_DS` | `new-person` | existing credential supplier and optional override for `people_data_source` in `people-sync/notion.json` |
-| `PEOPLE_SYNC_NOTION_RELATIONS` | `reconcile merge` | JSON `{"<label>": ["<data_source_id>", "<relation property id>"]}` of the DBs with a one-way relation to People (two-way ones show on the loser page itself); overrides `relations` in `people-sync/notion.json`; absent config leaves this check incomplete |
 | `PEOPLE_SYNC_CDP_ENDPOINT` | login, scrape, list | `host:port` of a Chrome DevTools endpoint to attach to (a dedicated-profile Chrome, no approval prompt) |
 | `PEOPLE_SYNC_CDP_TARGET` | login, scrape, list | attach to one caller-owned tab and leave it open |
 | `PEOPLE_SYNC_CDP_APPROVE_COMMAND` | attach on a real profile | a command that answers the browser's remote-debugging prompt |
@@ -217,13 +210,9 @@ never one message per record. Review actions:
   <loser>`, `create <record_id> --name ...`. Dry run by default, `--apply`
   to write. Lossless by construction: existing values are never overwritten
   (conflicts land in `notes`, a replaced name survives as an `aka:` note,
-  circles union, a merge re-points every child row and prints every Notion
-  relation anchored on the loser page for a manual re-point). The merge
-  report ends with `NOTION RELATIONS CHECKED: N` only when every read
-  succeeded; `INCOMPLETE` names what was not checked - then read the loser
-  page by hand before retiring it.
+  circles union, and a merge re-points every cataloged reference to the survivor).
 - **new person** when the estate has never had them:
-  `people-sync new-person --name "<Full Name>"` (Notion stub, then the row).
+  `people-sync new-person --name "<Full Name>"`.
 - **public** for a reviewed social account the user wants to keep outside personal
   relationships: create or reuse an owner through the installed `soma` CLI,
   then `people-sync reconcile public <record_id> --organization <id>`
@@ -688,9 +677,6 @@ change belongs to this consumer workflow.
 - A cloud-synced folder can hand a parser an empty file (dataless
   placeholder). Zero entries from a file that clearly has content means copy
   it to a local path first.
-- `new-person` is two writes. If the soma insert fails after the Notion
-  page exists, it prints the orphaned page id; re-run with it rather than
-  creating a second page.
 - Never hard-delete a soma row; soft delete only, or the next sync
   resurrects it.
 - LinkedIn's export drops connections it cannot render (rows with only a
