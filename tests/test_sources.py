@@ -81,8 +81,7 @@ def _fake_run_google(cmd, **kwargs):
     raise AssertionError(f"unexpected command {cmd}")
 
 
-def test_fetch_google_maps_full_contact(mocker, monkeypatch):
-    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
+def test_fetch_google_maps_full_contact(mocker):
     mocker.patch("people_sync.sources.subprocess.run", side_effect=_fake_run_google)
     recs = {r.source_id: r for r in sources.fetch_google()[0]}
 
@@ -101,8 +100,7 @@ def test_fetch_google_maps_full_contact(mocker, monkeypatch):
     assert "phoneNumbers" not in full.raw
 
 
-def test_fetch_google_paginates_and_skips_malformed(mocker, monkeypatch):
-    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
+def test_fetch_google_paginates_and_skips_malformed(mocker):
     mocker.patch("people_sync.sources.subprocess.run", side_effect=_fake_run_google)
     recs = {r.source_id: r for r in sources.fetch_google()[0]}
 
@@ -118,9 +116,7 @@ def test_fetch_google_paginates_and_skips_malformed(mocker, monkeypatch):
     assert len(recs) == 3  # c1, c2, c4 (c3 skipped)
 
 
-def test_fetch_google_skips_list_entry_missing_resource(mocker, monkeypatch):
-    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
-
+def test_fetch_google_skips_list_entry_missing_resource(mocker):
     def fake_run(cmd, **kwargs):
         class Proc:
             def __init__(self, stdout, returncode=0):
@@ -315,7 +311,6 @@ def test_phone_index_and_google_contact_ids(mocker):
 
 
 def test_google_ingest_does_not_promote_a_default_photo_url(mocker, monkeypatch):
-    monkeypatch.setenv("PEOPLE_SYNC_GOOGLE_COMMAND", '["gog"]')
     person = json.loads(GOOGLE_RAW_C1)
     person["photos"] = [{"url": "https://example.test/shadow.jpg", "default": True}]
     monkeypatch.setattr(
