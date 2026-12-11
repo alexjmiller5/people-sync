@@ -25,7 +25,7 @@ import argparse
 import hashlib
 import json
 
-from people_sync import nicknames, port, push, somadata
+from people_sync import nicknames, phone, port, push, somadata
 
 MARK_KEY = "people-sync.contact"
 FIELDS = "names,phoneNumbers,emailAddresses,addresses,birthdays,clientData"
@@ -90,8 +90,12 @@ def google_state(person: dict) -> dict:
     """The contact fields People owns, as Google holds them, keyed the way they compare."""
     name = (person.get("names") or [{}])[0]
     phones = {}
-    for p in person.get("phoneNumbers") or []:
-        number = _text(p.get("canonicalForm")) or _text(p.get("value"))
+    for p in phone.stored(person):
+        value = _text(p.get("value"))
+        canonical = _text(p.get("canonicalForm"))
+        number = phone.international(value, canonical) if value and canonical else value
+        if value and canonical and phone.parts(value) == phone.parts(canonical):
+            number = canonical
         if number:
             phones.setdefault(phone_key(number), {"number": number, "label": _text(p.get("type"))})
     emails = {}
@@ -116,6 +120,32 @@ def google_state(person: dict) -> dict:
         "addresses": addresses,
         "birthday": next((b for b in birthdays if b), None),
     }
+
+
+def google_phone_plan(person: dict, state: dict) -> tuple[list[dict], list[str]]:
+    """Only correct the stored value/type of each existing Google phone slot."""
+    planned, review = [], []
+    for index, row in enumerate(phone.stored(person), 1):
+        value = row.get("value") or ""
+        kind = row.get("type")
+        canonical = row.get("canonicalForm") or ""
+        candidates = {
+            number
+            for evidence in [canonical, *(p["number"] for p in state["phones"].values())]
+            if (number := phone.international(value, evidence)) != value
+        }
+        normalized = next(iter(candidates)) if len(candidates) == 1 else value
+        if not phone.has_calling_code(normalized):
+            review.append(f"phone {index}: calling code needs review")
+        elif normalized != value:
+            prefix = "+1" if phone.parts(normalized)[0].startswith("+1") else "international"
+            review.append(f"phone {index}: propose explicit {prefix} calling code")
+        known = state["phones"].get(phone_key(normalized), {})
+        label = kind or known.get("label") or "mobile"
+        if not kind:
+            review.append(f"phone {index}: confirm proposed {label} label")
+        planned.append({"value": normalized, "type": label})
+    return planned, review
 
 
 def soma_state(person: dict, phones: list, emails: list, addresses: list) -> dict:
@@ -467,6 +497,7 @@ def run(
         counts[status] += 1
         g = google_state(c)
         items = diff(states[pid], g, status)
+        _, phone_review = google_phone_plan(c, states[pid])
         for it in items:
             it["id"] = item_id(resource, it)
             if it["kind"] in ("missing", "conflict") and it["field"] in (
@@ -483,13 +514,16 @@ def run(
                 "resource": resource,
                 "status": status,
                 "items": items,
+                "phone_review": phone_review,
             }
         )
-        if items:
+        if items or phone_review:
             print(f"PULL {row['name']} ({pid}) <- {resource} [{status}]")
             for it in items:
                 decided = accept.get(it["id"])
                 print(f"  {_show(it)}" + (f" -> {decided}" if decided else "") + f"  [{it['id']}]")
+            for note in phone_review:
+                print(f"  {note}")
         if open_items:
             counts["open"] += 1
         if not apply:
@@ -502,7 +536,10 @@ def run(
     if output:
         with open(output, "w") as f:
             json.dump(
-                {"contacts": [r for r in report if r["items"]]}, f, indent=1, ensure_ascii=False
+                {"contacts": [r for r in report if r["items"] or r["phone_review"]]},
+                f,
+                indent=1,
+                ensure_ascii=False,
             )
     if apply:
         writes.flush()

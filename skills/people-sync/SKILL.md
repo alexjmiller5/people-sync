@@ -78,6 +78,13 @@ require an explicit `--accept` decision. Missing values also need a decision.
 Keep the original row ID and primary flag when accepting an edit. Preview
 and read back approved destination changes; preserve unrelated Google fields.
 
+`pull google --output` includes a `phone_review` section for stored Google values,
+even when the ordinary drift items are empty. `push google --field contact`
+previews the phone corrections separately and applies them only for selected
+`--person` IDs. A format or missing-type repair writes the phone list and
+review mark, preserving other contact fields. Confirm proposed Mobile labels
+and calling codes first. An unresolved calling code holds the contact update.
+
 ## Configuration the operator supplies
 
 Environment variables, all optional except where a command needs them:
@@ -249,7 +256,7 @@ contact:
 ```bash
 people-sync port google                    # preview - always first, with the user
 people-sync port google --person <id> ...  # limit to some people (repeatable)
-people-sync port google --apply            # after the user approved the preview
+people-sync port google --person <id> --apply # after approval for this person
 people-sync port google --photos-only      # ported people whose Google contact has only the default photo
 ```
 
@@ -266,8 +273,11 @@ number, email, birthday or image. Go through every flag before `--apply`:
 - `People has no name parts; split from its name` / `name parts ... do not
   spell the People name` - fix the People name or parts first if the split is
   wrong.
-- `assumed mobile` - the card gave no known label; personal numbers are
-  mobiles, so confirm the exceptions.
+- Confirm every `assumed mobile` proposal and any format or type changes.
+  Matching explicit numbers on linked Apple cards or reviewed Soma rows can
+  supply a calling code. A reviewed Soma label can resolve a source conflict.
+  Record confirmed phone details in Soma and preview again when the port holds
+  a card for a missing calling code or conflicting labels.
 - `skip:` lines (org/title, nickname, note, postal addresses) are not
   written. The org/title and nickname text is shown: it is usually context
   ("Y's friend"), so check People holds it. An address the user wants in
@@ -340,7 +350,8 @@ unchanged. A stale preview or unreadable image cannot update the baseline.
 people-sync pull google --output drift.json     # preview, always first
 people-sync pull google --apply                 # import adds, mark contacts with nothing open
 people-sync pull google --apply --accept decisions.json   # {item id: google|soma}
-people-sync push google --field contact         # preview, then --apply
+people-sync push google --field contact         # preview
+people-sync push google --field contact --person <id> --apply # reviewed person
 ```
 
 Every linked contact carries a review mark (`people-sync.contact` in its

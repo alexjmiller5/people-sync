@@ -771,9 +771,11 @@ restores their original browser saves after checking interactions.
 Contact pull treats changed labels and same-key address details as explicit
 conflicts. Accepted edits update the original row, preserve primary flags and
 record evidence; ambiguous same-key source rows refuse mutation. Photo-change
-reports include the first profile photo as well as replacements. The shipped
-runbook owns contact label/country-code checks, self-card preservation and
-reviewing new/changed photo and account links.
+reports include the first profile photo as well as replacements. Phone review
+compares the Google contact's stored values independently of its canonical
+comparison state. Port and push verify each stored number and type on readback.
+The shipped runbook owns country and label decisions, self-card preservation,
+and review of new or changed photo and account links.
 Google ingest and photo fetching share a non-default-photo selector: provider
 silhouettes never become stored portraits or ledger photo URLs. Existing choices
 are preserved; repairing an old choice requires reviewed identity/source evidence.

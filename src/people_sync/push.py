@@ -28,7 +28,7 @@ import hashlib
 import json
 import re
 
-from people_sync import photos, port, somadata
+from people_sync import phone, photos, port, somadata
 from people_sync.google_cleanup import company
 
 PEOPLE_SQL = """
@@ -54,7 +54,7 @@ API = ["api", "call", "people", "v1"]
 
 FIELDS = ("company", "photo", "contact")
 CONTACT_MASK = "names,phoneNumbers,emailAddresses,addresses,birthdays"
-READ_FIELDS = f"organizations,photos,clientData,{CONTACT_MASK}"
+READ_FIELDS = f"organizations,photos,clientData,metadata,{CONTACT_MASK}"
 
 
 def _norm(value: str | None) -> str:
@@ -138,17 +138,22 @@ def _mask(w: dict) -> str:
     parts = (["organizations"] if "company" in w else []) + (
         [CONTACT_MASK] if "contact" in w else []
     )
+    if "phones" in w:
+        parts.append("phoneNumbers")
     return ",".join([*parts, "clientData"])
 
 
-def _update(writes: list[dict], contacts: dict[str, dict]) -> None:
+def _update(writes: list[dict], contacts: dict[str, dict]) -> int:
     """One batchUpdateContacts per mask and batch; each result is checked field by field."""
     from people_sync import contact as contact_fields
 
+    verified = 0
     for mask in dict.fromkeys(_mask(w) for w in writes):
         group = [w for w in writes if _mask(w) == mask]
         for i in range(0, len(group), BATCH):
             body = {"contacts": {}, "updateMask": mask, "readMask": mask}
+            if "phones" in group[i]:
+                body["sources"] = ["READ_SOURCE_TYPE_CONTACT"]
             for w in group[i : i + BATCH]:
                 contact = contacts[w["resource"]]
                 client = {k: v for k, v in _client(contact).items() if k not in w["client"]}
@@ -160,6 +165,15 @@ def _update(writes: list[dict], contacts: dict[str, dict]) -> None:
                 if "company" in w:
                     person["organizations"] = [{"name": w["company"]}] if w["company"] else []
                 person |= w.get("contact") or {}
+                if "phones" in w:
+                    person["phoneNumbers"] = w["phones"]
+                    sources = [
+                        source
+                        for source in (contact.get("metadata") or {}).get("sources", [])
+                        if source.get("type") == "CONTACT"
+                    ]
+                    if sources:
+                        person["metadata"] = {"sources": sources}
                 body["contacts"][w["resource"]] = person
             args = [*API, "people.batchUpdateContacts", "--body", "@/dev/stdin"]
             got = json.loads(port._gog([*args, "--allow-write", "--force"], json.dumps(body)))
@@ -177,6 +191,13 @@ def _update(writes: list[dict], contacts: dict[str, dict]) -> None:
                     and contact_fields.fingerprint(contact_fields.google_state(person)) != want
                 ):
                     problems.append("contact fields")
+                expected = w.get("phones")
+                if expected is None and "contact" in w:
+                    expected = w["contact"]["phoneNumbers"]
+                if expected is not None and phone.typed_values(
+                    person.get("phoneNumbers") or []
+                ) != phone.typed_values(expected):
+                    problems.append("phone values or types")
                 client = _client(person)
                 if any(client.get(k) != v for k, v in w["client"].items()):
                     problems.append("marker")
@@ -184,6 +205,8 @@ def _update(writes: list[dict], contacts: dict[str, dict]) -> None:
                     print(f"  VERIFY FAILED {w['resource']}: {', '.join(problems)} not as written")
                 else:
                     print(f"  WROTE {w['resource']}")
+                    verified += 1
+    return verified
 
 
 def run(
@@ -266,22 +289,46 @@ def run(
                     "  contact: skipped (Google changed since the last pull: "
                     "run `people-sync pull google`)"
                 )
-            elif contact_fields.fingerprint(desired) != contact_fields.fingerprint(
-                contact_fields.google_state(contact)
-            ):
-                lines.append(
-                    "  name parts: "
-                    + json.dumps(contact_fields.google_state(contact)["names"], ensure_ascii=False)
-                    + " -> "
-                    + json.dumps(desired["names"], ensure_ascii=False)
-                )
-                change["contact"] = contact_fields.to_google(desired)
-                change["client"][contact_fields.MARK_KEY] = contact_fields.mark(row["id"], desired)
-                lines.append(
-                    f"  contact: names, {len(desired['phones'])} phone(s), "
-                    f"{len(desired['emails'])} email(s), {len(desired['addresses'])} address(es), "
-                    f"birthday {'yes' if desired['birthday'] else 'no'}"
-                )
+            else:
+                current = contact_fields.google_state(contact)
+                planned, phone_review = contact_fields.google_phone_plan(contact, desired)
+                raw_phones = phone.stored(contact)
+                if any(not phone.has_calling_code(p["value"]) for p in planned):
+                    lines.extend(f"  {note}" for note in phone_review)
+                    lines.append("  contact: skipped (phone calling code needs review)")
+                    skipped += 1
+                elif phone.typed_values(planned) != phone.typed_values(raw_phones):
+                    lines.extend(f"  {note}" for note in phone_review)
+                    if apply and not people:
+                        lines.append("  phones: skipped (apply reviewed changes with --person)")
+                        skipped += 1
+                    else:
+                        change["phones"] = planned
+                        reviewed = contact | {"phoneNumbers": planned}
+                        change["client"][contact_fields.MARK_KEY] = contact_fields.mark(
+                            row["id"], contact_fields.google_state(reviewed)
+                        )
+                elif contact_fields.fingerprint(desired) != contact_fields.fingerprint(current):
+                    payload = contact_fields.to_google(desired)
+                    if any(not phone.has_calling_code(p["value"]) for p in payload["phoneNumbers"]):
+                        lines.append("  contact: skipped (Soma phone calling code needs review)")
+                        skipped += 1
+                    else:
+                        lines.append(
+                            "  name parts: "
+                            + json.dumps(current["names"], ensure_ascii=False)
+                            + " -> "
+                            + json.dumps(desired["names"], ensure_ascii=False)
+                        )
+                        change["contact"] = payload
+                        change["client"][contact_fields.MARK_KEY] = contact_fields.mark(
+                            row["id"], desired
+                        )
+                        lines.append(
+                            f"  contact: names, {len(desired['phones'])} phone(s), "
+                            f"{len(desired['emails'])} email(s), {len(desired['addresses'])} address(es), "
+                            f"birthday {'yes' if desired['birthday'] else 'no'}"
+                        )
         if not lines:
             synced += 0 if waiting else 1
             continue
@@ -294,14 +341,36 @@ def run(
         for change, row in uploads:
             if change["resource"] in done:
                 change["client"][PHOTO_KEY] = row["photo_sha"]
-        writes = [w for w in writes if w["client"]]
         if done:
-            contacts.update(read(done))  # an upload changes the etag
-        _update(writes, contacts)
-    noun = "contact" if len(writes) == 1 else "contacts"
-    verb = "updated" if apply else "to update"
+            refreshed = read(done)  # an upload changes the etag
+            for change in writes:
+                resource = change["resource"]
+                if "phones" not in change or resource not in done:
+                    continue
+                latest = refreshed.get(resource)
+                if not isinstance(latest, dict) or (
+                    phone.stored(latest) != phone.stored(contacts[resource])
+                    or contact_fields.status_of(
+                        latest,
+                        _client(contacts[resource])[contact_fields.MARK_KEY].rpartition(":")[0],
+                    )
+                    != "unchanged"
+                ):
+                    change.pop("phones")
+                    change["client"].pop(contact_fields.MARK_KEY)
+                    print(f"SKIP {resource}: contact changed during photo upload; preview again")
+                    skipped += 1
+            contacts.update(refreshed)
+        writes = [
+            w for w in writes if w["client"] and isinstance(contacts.get(w["resource"]), dict)
+        ]
+        updated = _update(writes, contacts)
+    else:
+        updated = len(writes)
+    noun = "contact" if updated == 1 else "contacts"
+    verb = "updated and verified" if apply else "to update"
     tail = f", {unpulled} never pulled (contact fields wait for `pull google`)" if unpulled else ""
-    print(f"\n{len(writes)} {noun} {verb}, {skipped} skipped, {synced} in sync{tail}")
+    print(f"\n{updated} {noun} {verb}, {skipped} skipped, {synced} in sync{tail}")
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -795,3 +795,40 @@ def test_preferred_nickname_reaches_created_contact(world, tmp_path):
     estate, gog, link = world([_candidate(nickname="Novi")], [_card()])
     port.main(["google", "--nicknames", str(path), "--apply"])
     assert gog.created[0]["names"] == [{"givenName": "Novi", "familyName": "Quill"}]
+
+
+def test_port_holds_local_phone_until_country_is_known(world, capsys):
+    card = _card(phones=json.dumps([{"value": "(202) 555-0101 ext. 42"}]))
+    _, gog, link = world([_candidate()], [card])
+    port.main(["google", "--person", "p1", "--apply"])
+    out = capsys.readouterr().out
+    assert "calling code needs review" in out
+    assert "202" not in out
+    assert not gog.created
+    link.assert_not_called()
+
+
+def test_port_uses_reviewed_soma_phone_to_add_calling_code(world):
+    card = _card(phones=json.dumps([{"value": "(202) 555-0101 ext. 42"}]))
+    _, gog, _ = world([_candidate()], [card])
+    query = port.somadata.sql
+    original = query.side_effect
+
+    def sql(statement):
+        if "FROM person_phones" in statement:
+            return [{"person_id": "p1", "number": "+12025550101", "label": "work"}]
+        return original(statement)
+
+    query.side_effect = sql
+    port.main(["google", "--person", "p1", "--apply"])
+    assert gog.created[0]["phoneNumbers"] == [{"value": "+12025550101 ext. 42", "type": "work"}]
+
+
+def test_port_will_not_link_a_readback_with_wrong_digits(world, capsys):
+    def wrong_number(person):
+        person["phoneNumbers"][0]["value"] = "+12025550199"
+
+    _, _, link = world([_candidate()], [_card()], gog=Gog(readback_edit=wrong_number))
+    port.main(["google", "--person", "p1", "--apply"])
+    assert "VERIFY FAILED" in capsys.readouterr().out
+    link.assert_not_called()
