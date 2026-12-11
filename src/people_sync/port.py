@@ -32,7 +32,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 
-from people_sync import comm, nicknames, reconcile, somadata
+from people_sync import comm, nicknames, phone, reconcile, somadata
 
 CANDIDATES_SQL = """
 SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, a.source_id AS apple_id
@@ -198,6 +198,8 @@ class Plan:
     flags: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     skip: str | None = None
+    phone_review: bool = False
+    phone_hold: bool = False
 
     @property
     def assumed(self) -> int:
@@ -231,7 +233,9 @@ def _distinct(cards: list[dict], *keys: str) -> list[str]:
     return out
 
 
-def plan_person(rows: list[dict], cards: list[dict], books: list[str] = ()) -> Plan:
+def plan_person(
+    rows: list[dict], cards: list[dict], books: list[str] = (), soma_phones: tuple = ()
+) -> Plan:
     """One person's contact body from every linked card, distinct values merged."""
     person = rows[0]
     apple_ids = [r["apple_id"] for r in rows]
@@ -243,19 +247,60 @@ def plan_person(rows: list[dict], cards: list[dict], books: list[str] = ()) -> P
         plan.skip = f"{missing} of {len(apple_ids)} Apple cards not in the books read ({read})"
         return plan
     parts, plan.flags = name_parts(person, found)
-    phones: dict[str, dict] = {}
+    phones: dict[tuple, dict] = {}
     emails: dict[str, dict] = {}
+    apple_phones = [item for card in found for item in json.loads(card.get("phones") or "[]")]
+    evidence = [_clean(item["value"]) for item in apple_phones]
+    evidence += [row["number"] for row in soma_phones]
+    for item in apple_phones:
+        original = _clean(item["value"])
+        if not original:
+            continue
+        candidates = {
+            number
+            for source in evidence
+            if (number := phone.international(original, source)) != original
+        }
+        value = next(iter(candidates)) if len(candidates) == 1 else original
+        if value != original:
+            plan.phone_review = True
+            flag = "explicit calling code proposed from matching phone evidence"
+            if flag not in plan.flags:
+                plan.flags.append(flag)
+        kind, assumed = phone_type(item.get("label"))
+        labels = {
+            row["label"]
+            for row in soma_phones
+            if row.get("label")
+            and phone.parts(row["number"])[0] == phone.parts(value)[0]
+            and phone.parts(row["number"])[1] in ("", phone.parts(value)[1])
+        }
+        if len(labels) == 1:
+            reviewed_label = next(iter(labels))
+            if not assumed and kind != reviewed_label:
+                plan.phone_review = True
+                flag = "phone type differs from Soma; confirm the proposed Soma type"
+                if flag not in plan.flags:
+                    plan.flags.append(flag)
+            kind, assumed = reviewed_label, False
+        elif len(labels) > 1:
+            plan.phone_hold = True
+            flag = "phone types disagree in Soma; review the source labels"
+            if flag not in plan.flags:
+                plan.flags.append(flag)
+        old = phones.setdefault(
+            phone.parts(value), {"value": value, "type": kind, "assumed": assumed}
+        )
+        if phone.has_calling_code(original):
+            old["value"] = original
+        if old["assumed"] and not assumed:
+            old.update(type=kind, assumed=False)
+        elif not (old["assumed"] or assumed) and old["type"] != kind:
+            plan.phone_hold = True
+            flag = "phone types disagree across Apple cards; review the source labels"
+            if flag not in plan.flags:
+                plan.flags.append(flag)
     for card in found:
-        for item in json.loads(card.get("phones") or "[]"):
-            value = _clean(item["value"])
-            kind, assumed = phone_type(item.get("label"))
-            old = phones.setdefault(
-                _phone_key(value), {"value": value, "type": kind, "assumed": assumed}
-            )
-            if old["assumed"] and not assumed:
-                old.update(type=kind, assumed=False)
-            if value.startswith("+") and not old["value"].startswith("+"):
-                old["value"] = value
         for item in json.loads(card.get("emails") or "[]"):
             value = _clean(item["value"])
             entry = emails.setdefault(value.casefold(), {"value": value})
@@ -274,6 +319,10 @@ def plan_person(rows: list[dict], cards: list[dict], books: list[str] = ()) -> P
         plan.phone_labels = [
             "assumed mobile" if p["assumed"] else p["type"] for p in phones.values()
         ]
+        unresolved = sum(not phone.has_calling_code(p["value"]) for p in phones.values())
+        if unresolved:
+            plan.phone_hold = True
+            plan.flags.append(f"{unresolved} phone(s): calling code needs review")
     if emails:
         plan.body["emailAddresses"] = list(emails.values())
     if date:
@@ -327,12 +376,13 @@ def verify(body: dict, person: dict) -> list[str]:
     if any(name.get(k) != body["names"][0].get(k) for _, k in NAME_KEYS):
         problems.append("name")
 
-    def types(p):
-        return sorted(x.get("type") for x in p.get("phoneNumbers") or [])
-
-    if len(person.get("phoneNumbers") or []) != len(body.get("phoneNumbers") or []):
+    if len(phone.stored(person)) != len(body.get("phoneNumbers") or []):
         problems.append("phone count")
-    elif types(person) != types(body):
+    elif phone.values(phone.stored(person)) != phone.values(body.get("phoneNumbers") or []):
+        problems.append("phone values")
+    elif phone.typed_values(phone.stored(person)) != phone.typed_values(
+        body.get("phoneNumbers") or []
+    ):
         problems.append("phone types")
 
     def addresses(p):
@@ -507,6 +557,8 @@ def _apply(plan: Plan, resume: dict | None) -> None:
 
 
 def run(people: list[str], apply: bool, nickname_file=None) -> None:
+    from people_sync.contact import PHONES_SQL
+
     rows = somadata.sql(CANDIDATES_SQL)
     if people:
         rows = [r for r in rows if r["id"] in people]
@@ -517,15 +569,24 @@ def run(people: list[str], apply: bool, nickname_file=None) -> None:
     cards, books = read_cards([r["apple_id"] for r in rows])
     print(f"address books read: {', '.join(books) or 'none'}")
     resumable = _resumable() if by_person else {}
+    canonical = {pid: [] for pid in by_person}
+    if by_person:
+        for row in somadata.sql(PHONES_SQL):
+            if row["person_id"] in canonical:
+                canonical[row["person_id"]].append(row)
     ported = skipped = 0
     for person_rows in by_person.values():
-        plan = plan_person(person_rows, cards, books)
+        plan = plan_person(person_rows, cards, books, canonical[person_rows[0]["id"]])
         if plan.skip:
             skipped += 1
             print(f"SKIP {plan.name} ({plan.person_id}): {plan.skip}")
             continue
-        ported += 1
         _show(plan)
+        if plan.phone_hold or (apply and not people and (plan.phone_review or plan.assumed)):
+            print("  HOLD: resolve phone evidence or apply the reviewed person with --person")
+            skipped += 1
+            continue
+        ported += 1
         resume = next((resumable[r] for r in plan.record_ids if r in resumable), None)
         if apply:
             try:

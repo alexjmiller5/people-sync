@@ -369,7 +369,7 @@ def push_world(world, mocker):
 
 
 def test_push_writes_soma_onto_a_reviewed_contact(push_world, capsys):
-    google = _google(phoneNumbers=[PHONE])
+    google = _google(phoneNumbers=[PHONE | {"value": "+15550100001"}])
     google["clientData"] = [
         {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
     ]
@@ -431,7 +431,10 @@ def test_push_leaves_a_contact_already_equal_to_soma(push_world, capsys):
             "is_primary": 1,
         }
     ]
-    google = _google(phoneNumbers=[PHONE], names=[{"givenName": "Nova", "familyName": "Quill"}])
+    google = _google(
+        phoneNumbers=[PHONE | {"value": "+15550100001"}],
+        names=[{"givenName": "Nova", "familyName": "Quill"}],
+    )
     google["clientData"] = [
         {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
     ]
@@ -455,7 +458,7 @@ def test_number_formatting_is_not_a_difference():
 
 
 def test_a_contact_write_the_read_back_does_not_show_is_reported(push_world, capsys):
-    google = _google(phoneNumbers=[PHONE])
+    google = _google(phoneNumbers=[PHONE | {"value": "+15550100001"}])
     google["clientData"] = [
         {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
     ]
@@ -475,7 +478,9 @@ def test_a_contact_write_the_read_back_does_not_show_is_reported(push_world, cap
         phones=phones,
     )
     push.main(["google", "--field", "contact", "--apply"])
-    assert "VERIFY FAILED people/c1: contact fields not as written" in capsys.readouterr().out
+    assert (
+        "VERIFY FAILED people/c1: contact fields, phone values or types" in capsys.readouterr().out
+    )
 
 
 def test_apples_year_1604_placeholder_is_an_unknown_year():
@@ -644,3 +649,61 @@ def test_nickname_push_pull_roundtrip_and_stale_decision_hold(push_world, tmp_pa
     with pytest.raises(ValueError, match="nickname needs review"):
         push.main(args)
     assert len(gog.updates) == count
+
+
+def test_reconciliation_surfaces_and_fixes_format_only_drift(push_world, tmp_path, capsys):
+    stored = {
+        "value": "(202) 555-0101 ext. 42",
+        "canonicalForm": "+12025550101",
+        "type": "emergency",
+    }
+    google = _google(phoneNumbers=[stored], emailAddresses=[EMAIL])
+    google["clientData"] = [
+        {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
+    ]
+    person = _person(first_name="Nova", last_name="Quill")
+    phone = {
+        "id": "p1:2025550101",
+        "person_id": "p1",
+        "number": "+12025550101 ext. 42",
+        "label": "emergency",
+        "is_primary": 1,
+    }
+    email = {"id": "e1", "person_id": "p1", "address": EMAIL["value"], "label": "home"}
+    _, gog = push_world([person], {"people/c1": google}, phones=[phone], emails=[email])
+    output = tmp_path / "preview.json"
+    contact.main(["google", "--output", str(output)])
+    preview = json.loads(output.read_text())
+    [entry] = preview["contacts"]
+    assert entry["phone_review"] and not entry["items"]
+    assert "2025550101" not in json.dumps(entry["phone_review"])
+    assert not gog.updates
+    push.main(["google", "--field", "contact", "--person", "p1"])
+    assert "phone" in capsys.readouterr().out and not gog.updates
+    push.main(["google", "--field", "contact", "--person", "p1", "--apply"])
+    [update] = gog.updates
+    assert set(update["updateMask"].split(",")) == {"phoneNumbers", "clientData"}
+    assert gog.book["people/c1"]["emailAddresses"] == [EMAIL]
+    assert gog.book["people/c1"]["phoneNumbers"] == [
+        {"value": "+12025550101 ext. 42", "type": "emergency"}
+    ]
+
+
+def test_format_update_preserves_contact_scope_and_reports_failed_readback(push_world, capsys):
+    local = PHONE | {"metadata": {"source": {"type": "CONTACT"}}}
+    profile = PHONE2 | {"metadata": {"source": {"type": "PROFILE"}}}
+    sources = [{"type": "CONTACT", "id": "contact", "etag": "source-revision"}]
+    google = _google(phoneNumbers=[local, profile], metadata={"sources": sources})
+    google["clientData"] = [
+        {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
+    ]
+    _, gog = push_world([_person()], {"people/c1": google}, drops=("phoneNumbers",))
+    push.main(["google", "--field", "contact", "--apply"])
+    assert not gog.updates
+    push.main(["google", "--field", "contact", "--person", "p1", "--apply"])
+    [request] = gog.updates
+    assert request["sources"] == ["READ_SOURCE_TYPE_CONTACT"]
+    body = request["contacts"]["people/c1"]
+    assert body["metadata"] == {"sources": sources}
+    assert body["phoneNumbers"] == [{"value": "+15550100001", "type": "mobile"}]
+    assert "VERIFY FAILED people/c1: phone values or types" in capsys.readouterr().out

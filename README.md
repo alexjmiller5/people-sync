@@ -112,13 +112,17 @@ custom-labeled number is written as `mobile` and shown as "assumed mobile"), ema
 count, birthday yes/no, the photo (`yes (will upload)`, `skipped (<reason>)` or `no`),
 flags (an Apple name that differs from People, name parts that do not spell the
 People name) and what stays out of Google (org, title, Apple-card nickname, note, postal
-addresses). A person whose cards are not all readable is skipped.
+addresses). A person whose cards are not all readable is skipped. The port
+uses matching international phone evidence from linked Apple cards or Soma.
+Unresolved calling codes and label conflicts hold the person. Apply reviewed
+phone proposals with `--person`.
 
 `--apply` creates one contact per People API batch call through `gog`, records
 `google_contacts:<resourceName>` as a pending ledger row whose `raw` is only
 `{"ported_from": [<apple record ids>]}`, adds an `imported_from` provenance edge
 from each Apple record, reads the contact back, and runs `reconcile link` only when
-name, phone count and types, emails and birthday match. A rerun resumes a recorded
+name, each phone's digits, calling code, extension and type, emails and birthday
+match. A rerun resumes a recorded
 but unlinked port; nothing is created twice. Apple cards are never edited.
 
 After the link, the card's photo goes to the new contact through the People API's
@@ -160,6 +164,11 @@ birthdays are listed with stable item ids for a decision, applied with
 lets push restore Google). The estate needs `person_phones` (person_id, number, label,
 is_primary) and `person_emails` (person_id, address, label, is_primary) tables and the
 street columns of `person_locations` (street, extended, region, postal_code, label).
+The pull reports calling-code and missing-label proposals from Google's stored
+phones, even without semantic drift. Preview a correction with
+`push google --field contact` and add `--person <id> --apply` after approval.
+This step replaces only the phone list and its review marker, then checks the
+returned stored values.
 
 What it wrote is marked in the contact's `clientData` (`people-sync.company`, and
 `people-sync.photo` = the picture's sha256), so a rerun writes only what changed in
