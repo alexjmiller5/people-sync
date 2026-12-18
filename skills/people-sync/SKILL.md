@@ -1,6 +1,6 @@
 ---
 name: people-sync
-description: Operate the people-sync CLI: consolidate contacts (Instagram, Facebook, Snapchat, LinkedIn, Google Contacts, Apple Contacts, WhatsApp, Venmo, Partiful, Spotify, Strava) into a soma people estate, triage the pending ledger with the user, scrape and enrich profiles through a CDP-attached Chrome, keep every input as a retained capture, and build the photo-assisted review page. Use for any `people-sync` run, contact export ingest, people triage or profile enrichment, or a changed source format.
+description: Operate the people-sync CLI - consolidate contacts (Instagram, Facebook, Snapchat, LinkedIn, Google Contacts, Apple Contacts, WhatsApp, Venmo, Partiful, Spotify, Strava) into a soma people estate, triage the pending ledger with the user, scrape and enrich profiles through a CDP-attached Chrome, keep every input as a retained capture, and build the photo-assisted review page. Use for any `people-sync` run, contact export ingest, people triage or profile enrichment, or a changed source format.
 ---
 
 # people-sync
