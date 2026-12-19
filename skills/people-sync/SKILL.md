@@ -85,7 +85,7 @@ Read the one that matches the task; `people-sync <command> --help` covers flags.
    people-sync ingest whatsapp --snapshot <metadata.sqlite> --media-dir <group-container> --self-id <own JID>
    ```
 
-   Each prints `{"new": N, "updated": N}`; re-ingesting is safe. A complete read also reports `absent` records; go through the matched ones with the user.
+   Each prints `{"new": N, "updated": N}`; re-ingesting is safe. A complete read also reports `absent` records; go through the matched ones with the user. Add `--partial` to a path-based ingest whose file is not the whole inventory, or every record missing from it is marked `absent`.
 3. **Match.** `people-sync match` auto-links only exact, unambiguous normalized names (WhatsApp never); fuzzy cases stay pending with `suggested_person_id`. Reverse a wrong link by flipping the record to `pending` and soft-deleting the account row.
 4. **Triage.** `people-sync queue`, presented in batches of 10-20 with identifying context, never one message per record:
    - `reconcile link <person_id> <record_id>`, `reconcile merge <survivor> <loser>`, `reconcile create <record_id> --name ...` - dry run, then `--apply`. Lossless: conflicts land in notes, replaced names survive as `aka:` notes.

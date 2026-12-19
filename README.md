@@ -48,6 +48,7 @@ uv run python -m people_sync <command>
 | `ingest facebook --path <file>` | Parses a Facebook `your_friends.json` export |
 | `ingest snapchat --path <file>` | Parses a Snapchat `friends.json` export (the current `Friends` list only) |
 | `ingest linkedin --path <file>` | Parses a LinkedIn `Connections.csv` from the full-archive export |
+| `ingest <export source> --path <file> --partial` | Ingests a file that is not the whole inventory: upserts its records and skips the absence pass |
 | `ingest google` | Enumerates Google Contacts via `gog` and pulls each contact's full People API record |
 | `ingest apple` | Reads the local Apple Contacts databases |
 | `ingest apple_photos [--library <path>]` | Reads the named, unmerged people of an Apple Photos library (UUID, name, face count, linked Contacts card; never assets, faces or locations) into the ledger, read-only; default library `$PEOPLE_SYNC_PHOTOS_LIBRARY`, else `~/Pictures/Photos Library.photoslibrary` |

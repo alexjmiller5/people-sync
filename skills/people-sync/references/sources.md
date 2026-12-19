@@ -28,6 +28,12 @@ follow flag on an absent record drops to 0, which is also what clears an
 unfollowed stranger from `unfollow`; nothing else about the row changes. Go
 through the matched ones with the user. A partial read reports no `absent`.
 
+An export file that is not the whole inventory (hand-built, trimmed, or a
+recent-connections-only download) must be ingested with `--partial`, for
+example `people-sync ingest linkedin --path <Connections.csv> --partial`: it
+upserts what the file lists and skips the absence pass, so records missing
+from it are not marked `absent` and their follow flags stay as they are.
+
 **Apple Photos** people link a person to the face cluster Photos keeps for them:
 `ingest apple_photos` reads the library database read-only and records each named,
 unmerged Photos person (`apple_photos:<person UUID>`, name, display name, face count,

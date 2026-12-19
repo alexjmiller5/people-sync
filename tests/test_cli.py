@@ -471,3 +471,18 @@ def test_operator_commands_are_installed_subcommands(name, capsys):
         cli.main([name, "--help"])
     assert e.value.code == 0
     assert f"people-sync {name}" in capsys.readouterr().out or name == "reconcile"
+
+
+@pytest.mark.parametrize("partial, complete", [(False, True), (True, False)])
+def test_ingest_partial_export_skips_absence_pass(partial, complete, monkeypatch, tmp_path, capsys):
+    from people_sync import ledger, photos
+
+    stored, seen = {}, []
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setattr(photos, "put_object", lambda k, b, **kw: stored.__setitem__(k, b))
+    monkeypatch.setattr(photos, "get_object", stored.__getitem__)
+    monkeypatch.setattr(ledger, "upsert", lambda rows, complete: seen.append(complete) or {})
+    path = tmp_path / "Connections.csv"
+    path.write_text("First Name,Last Name,URL\nExample,Person,https://linkedin.com/in/example\n")
+    cli.main(["ingest", "linkedin", "--path", str(path), *(["--partial"] if partial else [])])
+    assert seen == [complete]

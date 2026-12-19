@@ -187,7 +187,8 @@ def cmd_ingest(args: argparse.Namespace) -> None:
             records, complete = apple_photos.fetch(args.library)
         elif args.source in captures.EXPORT_SOURCES:
             records = sources.retained_records(captures.capture_export(args.source, args.path))
-            complete = True  # an export is the whole friends/followers inventory
+            # an export is the whole friends/followers inventory unless marked partial
+            complete = not args.partial
         else:
             records, complete = getattr(sources, f"fetch_{args.source}")()
     except Exception:
@@ -461,6 +462,12 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("instagram", *_PARSE_WITH_PATH):
         p = ingest_sub.add_parser(name)
         p.add_argument("--path", required=True, help="export file, or export dir for instagram")
+        p.add_argument(
+            "--partial",
+            action="store_true",
+            help="the file is not the whole inventory (hand-built or trimmed): skip the "
+            "absence pass, so records missing from it are not marked absent",
+        )
         p.set_defaults(func=cmd_ingest)
     for name in _FETCH_NO_PATH:
         p = ingest_sub.add_parser(name)
