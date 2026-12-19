@@ -264,7 +264,7 @@ def test_partiful_records_match_by_instagram_handle_never_by_name(mocker):
                     "raw": '{"url": "https://partiful.com/u/u1", "instagram_handles": ["some.body"]}',
                 }
             ]
-        if "FROM person_accounts" in query:
+        if "SELECT person_id, handle FROM person_accounts" in query:
             return [{"person_id": "p1", "handle": "some_body"}]
         return []
 
@@ -304,3 +304,77 @@ def test_whatsapp_records_never_automatch_by_name(mocker):
     ins.assert_not_called()
     assert not [c for c in sql.call_args_list if c.args[0].startswith("UPDATE")]
     assert out == {"auto": 0, "suggested": 0, "left_pending": 1}
+
+
+def test_existing_account_is_skipped_and_rest_inserted(mocker):
+    people = [
+        {
+            "id": f"p{i}",
+            "name": f"Test {n}",
+            "first_name": "Test",
+            "last_name": n,
+            "nickname": None,
+        }
+        for i, n in ((1, "Alpha"), (2, "Bravo"))
+    ]
+    pending = [
+        {
+            "id": f"linkedin:t{i}",
+            "source": "linkedin",
+            "source_id": f"t{i}",
+            "handle": f"t{i}",
+            "name": f"Test {n}",
+            "raw": None,
+        }
+        for i, n in ((1, "Alpha"), (2, "Bravo"))
+    ]
+    route = _sql_router(people, pending)
+    calls = []
+
+    def sql(query):
+        calls.append(query)
+        if query.startswith("SELECT id FROM person_accounts"):
+            return [{"id": "linkedin:p1:t1"}]
+        return route(query)
+
+    mocker.patch("people_sync.somadata.sql", side_effect=sql)
+    ins = mocker.patch("people_sync.somadata.insert")
+
+    out = run_match()
+
+    assert [r["id"] for r in ins.call_args.args[1]] == ["linkedin:p2:t2"]
+    assert out["auto"] == 2
+    # ledger is only marked matched after the account insert succeeded
+    first_update = next(i for i, q in enumerate(calls) if q.startswith("UPDATE"))
+    assert ins.called and first_update > calls.index(
+        next(q for q in calls if q.startswith("SELECT id FROM person_accounts"))
+    )
+
+
+def test_failed_account_insert_leaves_ledger_pending(mocker):
+    people = [
+        {
+            "id": "p1",
+            "name": "Test Person",
+            "first_name": "Test",
+            "last_name": "Person",
+            "nickname": None,
+        }
+    ]
+    pending = [
+        {
+            "id": "linkedin:t1",
+            "source": "linkedin",
+            "source_id": "t1",
+            "handle": "t1",
+            "name": "Test Person",
+            "raw": None,
+        }
+    ]
+    sql = mocker.patch("people_sync.somadata.sql", side_effect=_sql_router(people, pending))
+    mocker.patch("people_sync.somadata.insert", side_effect=RuntimeError("boom"))
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        run_match()
+    assert not [c for c in sql.call_args_list if c.args[0].startswith("UPDATE")]

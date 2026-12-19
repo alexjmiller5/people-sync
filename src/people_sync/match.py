@@ -126,6 +126,7 @@ def run_match() -> dict:
     auto = 0
     suggested = 0
     account_rows = []
+    matched_updates = []
     for (person_id, _source), records in person_matches.items():
         if len(records) != 1:
             # more than one pending record from the SAME source resolves to this
@@ -142,7 +143,7 @@ def run_match() -> dict:
             suggested += 1
             continue
 
-        somadata.sql(
+        matched_updates.append(
             "UPDATE people_sync_records SET status = 'matched', "
             f"person_id = {somadata.sq(person_id)} WHERE id = {somadata.sq(record['id'])}"
         )
@@ -169,6 +170,17 @@ def run_match() -> dict:
         )
 
     if account_rows:
-        somadata.insert("person_accounts", account_rows)
+        # an account already linked (earlier run or manual reconcile) would fail the
+        # whole insert on person_accounts.id, so insert only the missing ones
+        ids = ", ".join(somadata.sq(r["id"]) for r in account_rows)
+        existing = {
+            r["id"] for r in somadata.sql(f"SELECT id FROM person_accounts WHERE id IN ({ids})")
+        }
+        missing = [r for r in account_rows if r["id"] not in existing]
+        if missing:
+            somadata.insert("person_accounts", missing)
+    # marked matched only once its account exists, so a failed insert leaves it pending
+    for update in matched_updates:
+        somadata.sql(update)
 
     return {"auto": auto, "suggested": suggested, "left_pending": len(pending) - auto - suggested}
