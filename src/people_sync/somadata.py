@@ -41,5 +41,13 @@ def sq(value: str | None) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def circle_names_sql(alias: str = "p") -> str:
+    """JSON array of a person's circle names, in membership order (people.circle_ids)."""
+    return (
+        "(SELECT json_group_array(c.name ORDER BY CAST(j.key AS INTEGER)) FROM "
+        f"json_each({alias}.circle_ids) j JOIN circles c ON c.id = j.value)"
+    )
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")

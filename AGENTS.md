@@ -440,7 +440,11 @@ Google name part is appended to `notes` (`google_last_name: ...`), a replaced
 name survives in `nickname` or as `aka: ...`, a conflicting birthday is printed
 as `CONFLICT birthday` and dropped, circles are only ever unioned, and a merge
 appends every conflicting loser scalar as `merged from ...`. Label and org
-strings become circles verbatim (`CIRCLE_ALIASES` holds the one exception).
+strings become circles verbatim (`CIRCLE_ALIASES` holds the one exception):
+`people.circle_ids` holds `circles` row ids, a label is matched on the exact
+`source_label`, and an unmatched label gets a new `circles` row (shown as
+`NEW circle` in the dry run). Readers take names through
+`somadata.circle_names_sql()`.
 
 `merge` re-points every other cataloged soma column that references people
 (`catalog_properties.ref_table = 'people'`: quotes, gift recipients, split

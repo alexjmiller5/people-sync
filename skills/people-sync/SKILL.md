@@ -93,7 +93,7 @@ Read the one that matches the task; `people-sync <command> --help` covers flags.
    - `reconcile public <record_id> --organization|--figure|--festival <id>` for a reviewed non-personal account (owner created through `soma` first). Known friends stay people; never classify from follower counts. Public records stay public on re-import and off the unfollow list; rerun with the same owner to repair an interrupted write.
    - `reconcile ignore <record_id>` for strangers; refuses matched or public records.
 
-   Record what the user volunteers in the right table: `people.circles` (reuse existing values verbatim), birthday fields, `person_locations`, `person_employments`, `person_relations`, `people.notes`. For many same-name candidates, build the review page first.
+   Record what the user volunteers in the right table: `people.circle_ids` (ids of existing `circles` rows; `reconcile --circle` takes the exact label), birthday fields, `person_locations`, `person_employments`, `person_relations`, `people.notes`. For many same-name candidates, build the review page first.
 5. **Google Contacts.** `port google` (Apple-only people), `pull google` then `push google`, then `google-cleanup`; preview first every time (google-contacts.md).
 6. **Enrichment.** `scrape`, `list`, `promote` through a CDP-attached Chrome (enrichment.md). **Halts are final:** never dismiss a warning or auto-restart.
 7. **Quality sweep** (quality-sweep.md).

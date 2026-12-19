@@ -9,6 +9,9 @@ from people_sync import reconcile
 
 GROUPS = {"contactGroups/1": "Family", "contactGroups/2": "ΣAE"}
 NOW = "2026-01-01T00:00:00.000Z"
+CIRCLES = [
+    {"id": f"c-{label}", "source_label": label} for label in ("NYC", "Family", "SAE", "chess club")
+]
 
 
 def _raw(**over):
@@ -58,7 +61,7 @@ def _person(**over):
         "deceased": None,
         "likes": None,
         "dislikes": None,
-        "circles": None,
+        "circle_ids": None,
         "notes": None,
         "notify_birthday": 0,
         "created_at": "t0",
@@ -74,7 +77,7 @@ def _router(people=(), records=(), **children):
     backend. Table names are matched on a word boundary: `FROM people` is a
     prefix of `FROM people_sync_records`, so a plain substring test routes the
     ledger read to the people table."""
-    tables = {"people": people, "people_sync_records": records, **children}
+    tables = {"people": people, "people_sync_records": records, "circles": CIRCLES, **children}
 
     def _fn(query):
         if query.startswith("UPDATE"):
@@ -164,7 +167,7 @@ def test_link_birthday_conflict_never_overwrites(env, capsys):
 
 
 def test_link_circle_union_keeps_existing_first(env):
-    person = _person(circles=json.dumps(["NYC", "Family"]))
+    person = _person(circle_ids=json.dumps(["c-NYC", "c-Family"]))
     sql = env.patch(
         "people_sync.somadata.sql", side_effect=_router(people=[person], records=[_record()])
     )
@@ -173,7 +176,7 @@ def test_link_circle_union_keeps_existing_first(env):
     reconcile.main(["link", "p1", "google_contacts:people/c1", "--apply"])
 
     update = next(w for w in _writes(sql) if w.startswith("UPDATE people"))
-    assert json.dumps(["NYC", "Family", "SAE", "chess club"]) in update
+    assert json.dumps(["c-NYC", "c-Family", "c-SAE", "c-chess club"]) in update
 
 
 def test_link_rename_preserves_old_name_in_alias_note(env):
@@ -462,10 +465,10 @@ def test_merge_folds_scalars_and_drops_nothing(env):
         gender="female",
         birthday="1990-03-04",
         notify_birthday=1,
-        circles=json.dumps(["SAE"]),
+        circle_ids=json.dumps(["c-SAE"]),
         notes="plays chess",
     )
-    survivor["circles"] = json.dumps(["Family"])
+    survivor["circle_ids"] = json.dumps(["c-Family"])
     sql = _merge_env(env, survivor, loser)
 
     reconcile.main(["merge", "s1", "l1", "--apply"])
@@ -480,7 +483,7 @@ def test_merge_folds_scalars_and_drops_nothing(env):
     # notes concatenated, survivor first
     assert update.index("met at work") < update.index("plays chess")
     assert "notify_birthday = 1" in update
-    assert json.dumps(["Family", "SAE"]) in update
+    assert json.dumps(["c-Family", "c-SAE"]) in update
 
 
 def test_merge_dry_run_emits_no_writes(env):
@@ -529,7 +532,7 @@ def test_create_populates_every_field_with_a_generated_id(env):
     assert person["first_name"] == "Nova"
     assert person["last_name"] == "Quill"
     assert person["birthday"] == "1990-03-04"
-    assert json.loads(person["circles"]) == ["Family", "SAE", "chess club"]
+    assert json.loads(person["circle_ids"]) == ["c-Family", "c-SAE", "c-chess club"]
     account = insert.call_args_list[1].args[1][0]
     assert account["id"] == "google_contacts:1234567890abcdef1234567890abcdef:people/c1"
     assert account["person_id"] == person["id"]
@@ -565,8 +568,8 @@ def _generic_env(env, person, record):
             return [person]
         if query.startswith("SELECT * FROM people_sync_records") and record["id"] in query:
             return [record]
-        if query.startswith("SELECT id, source_id FROM person_accounts"):
-            return []
+        if query.startswith("SELECT id, source_label FROM circles"):
+            return CIRCLES
         return []
 
     return env.patch("people_sync.somadata.sql", side_effect=sql), env.patch(
@@ -677,8 +680,28 @@ def test_create_adds_the_given_circles(env):
     reconcile.main(
         ["create", "venmo:1", "--name", "Joe Example", "--circle", "Through Sam", "--apply"]
     )
-    row = insert.call_args_list[0].args[1][0]
-    assert json.loads(row["circles"]) == ["Through Sam"]
+    tables = {c.args[0]: c.args[1][0] for c in insert.call_args_list}
+    # an unknown label becomes a new circles row, and the person links to its id
+    assert tables["circles"]["source_label"] == tables["circles"]["name"] == "Through Sam"
+    assert json.loads(tables["people"]["circle_ids"]) == [tables["circles"]["id"]]
+
+
+def test_create_links_existing_circles_by_exact_label(env):
+    record = {
+        "id": "venmo:1",
+        "source": "venmo",
+        "source_id": "1",
+        "handle": "jt",
+        "name": "Joe Example",
+        "raw": "{}",
+        "status": "pending",
+        "person_id": None,
+    }
+    sql, insert = _generic_env(env, _person(id="x"), record)
+    reconcile.main(["create", "venmo:1", "--name", "Joe Example", "--circle", "SAE", "--apply"])
+    tables = {c.args[0]: c.args[1][0] for c in insert.call_args_list}
+    assert "circles" not in tables
+    assert json.loads(tables["people"]["circle_ids"]) == ["c-SAE"]
 
 
 def test_ignore_marks_pending_records_and_refuses_matched_ones(env, capsys):

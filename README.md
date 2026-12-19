@@ -138,7 +138,7 @@ same for people already in Google whose contact shows only the default photo.
 
 `push google` keeps two fields of every linked Google contact equal to People:
 
-- **Company** = the person's `people.circles` in order, joined with ", " (no circles,
+- **Company** = the names of the person's `people.circle_ids` circles, in order, joined with ", " (no circles,
   no company). A current Google company or title that is not a circle, a
   `person_employments` company/title, or a value this command wrote earlier is a
   `SKIP` naming the value: record it in People first.

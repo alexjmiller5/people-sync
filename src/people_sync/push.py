@@ -31,9 +31,9 @@ import re
 from people_sync import phone, photos, port, somadata
 from people_sync.google_cleanup import company
 
-PEOPLE_SQL = """
+PEOPLE_SQL = f"""
 SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, p.birthday,
-  p.circles, p.contact_photo_id, ph.sha256 AS photo_sha,
+  {somadata.circle_names_sql()} AS circles, p.contact_photo_id, ph.sha256 AS photo_sha,
   ph.r2_key AS photo_key, g.source_id AS google_id
 FROM people p
 JOIN person_accounts g ON g.person_id = p.id AND g.platform = 'google_contacts'

@@ -52,7 +52,7 @@ MERGE_SKIP = {
     "created_at",
     "updated_at",
     "deleted_at",
-    "circles",
+    "circle_ids",
     "notes",
     "notify_birthday",
 }
@@ -127,6 +127,31 @@ def _birthday(date: dict) -> str | None:
 
 def circle(value: str) -> str:
     return CIRCLE_ALIASES.get(value, value)
+
+
+def circle_ids(labels: list[str], ops: Ops) -> list[str]:
+    """Circle labels -> circles row ids, matched on the exact source_label. A label
+    with no circles row gets one (printed, and written only under --apply)."""
+    if not labels:
+        return []
+    quoted = ", ".join(somadata.sq(label) for label in labels)
+    known = {
+        row["source_label"]: row["id"]
+        for row in somadata.sql(
+            f"SELECT id, source_label FROM circles WHERE source_label IN ({quoted}) "
+            "AND deleted_at IS NULL"
+        )
+    }
+    for label in labels:
+        if label not in known:
+            known[label] = uuid4().hex
+            print(f"  NEW circle {label!r}")
+            ops.insert("circles", [{"id": known[label], "source_label": label, "name": label}])
+    return [known[label] for label in labels]
+
+
+def _ids(value: str | None) -> list[str]:
+    return json.loads(value or "[]")
 
 
 def union_circles(existing: list[str], incoming: list[str]) -> list[str]:
@@ -333,11 +358,12 @@ def link(person_id: str, record_id: str, rename: bool, ops: Ops, name: str | Non
                 f"google has {google['birthday']} - keeping the person's"
             )
 
-    existing_circles = json.loads(person["circles"] or "[]")
-    merged = union_circles(existing_circles, google["circles"])
+    existing_circles = _ids(person["circle_ids"])
+    incoming = dict(zip(circle_ids(google["circles"], ops), google["circles"]))
+    merged = union_circles(existing_circles, list(incoming))
     if merged != existing_circles:
-        updates["circles"] = json.dumps(merged)
-        print(f"  circles: + {[c for c in merged if c not in existing_circles]}")
+        updates["circle_ids"] = json.dumps(merged)
+        print(f"  circles: + {[incoming[c] for c in merged if c not in existing_circles]}")
 
     if notes != person["notes"]:
         updates["notes"] = notes
@@ -381,11 +407,9 @@ def merge(survivor_id: str, loser_id: str, ops: Ops) -> None:
         elif str(survivor[col]) != str(loser_value):
             notes = _append(notes, f"merged from {loser['name']} ({loser_id}): {col}={loser_value}")
 
-    merged_circles = union_circles(
-        json.loads(survivor["circles"] or "[]"), json.loads(loser["circles"] or "[]")
-    )
+    merged_circles = union_circles(_ids(survivor["circle_ids"]), _ids(loser["circle_ids"]))
     if merged_circles:
-        updates["circles"] = json.dumps(merged_circles)
+        updates["circle_ids"] = json.dumps(merged_circles)
     if survivor["notify_birthday"] or loser["notify_birthday"]:
         updates["notify_birthday"] = 1
     if notes != survivor["notes"]:
@@ -417,7 +441,9 @@ def _merge_foreign_refs(survivor_id: str, loser_id: str, ops: Ops) -> None:
     try:
         columns = somadata.sql(
             "SELECT tbl, col, type FROM catalog_properties WHERE ref_table = 'people' "
-            "AND type IN ('ref', 'multi_ref') AND deleted_at IS NULL"
+            "AND type IN ('ref', 'multi_ref') AND deleted_at IS NULL "
+            # mirrors of a people column merge already writes (circles.member_ids)
+            "AND (inverse IS NULL OR inverse NOT IN ('circle_ids'))"
         )
     except Exception:
         return
@@ -533,17 +559,17 @@ def create(record_id: str, ops: Ops, name: str | None = None, circles: list[str]
             "middle_name": google["middle_name"],
             "last_name": google["last_name"],
             "birthday": google["birthday"],
-            "circles": json.dumps(google["circles"]) if google["circles"] else None,
         }
+        labels = google["circles"]
         if name and name != google["display_name"]:
             row.update(_split_name(name))
     else:
         row = {"name": name, **_split_name(name or "")}
-    if circles:
-        merged = union_circles(json.loads(row.get("circles") or "[]"), list(circles))
-        row["circles"] = json.dumps(merged)
+        labels = []
     if not name:
         sys.exit(f"record {record_id} has no display name to create a person from; pass --name")
+    labels = union_circles(labels, list(circles))
+    row["circle_ids"] = json.dumps(circle_ids(labels, ops)) if labels else None
     if not ops.apply:
         print(f"DRY-RUN would insert a Soma people row for {name!r}:")
         print("DRY-RUN " + json.dumps(row))

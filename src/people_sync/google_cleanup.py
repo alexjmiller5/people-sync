@@ -23,8 +23,8 @@ import sys
 
 from people_sync import somadata, sources
 
-RECORDS_QUERY = """
-    SELECT c.source_id, c.raw, c.person_id, p.name, p.circles
+RECORDS_QUERY = f"""
+    SELECT c.source_id, c.raw, c.person_id, p.name, {somadata.circle_names_sql()} AS circles
     FROM people_sync_records c
     JOIN people p ON p.id = c.person_id
     WHERE c.deleted_at IS NULL AND p.deleted_at IS NULL
