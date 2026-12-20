@@ -461,3 +461,106 @@ def test_run_limited_to_kinds_plans_and_applies_only_those(mocker):
 
     assert summary["planned"] == {"photo": 1}
     assert [o.kind for o in applied.call_args.args[0]] == ["photo"]
+
+
+# --- remembered conflict decisions ---------------------------------------------
+
+CONFLICTED = (
+    [_profile(birthday="1999-01-01", avatar_sha256="abc")],
+    {"p1": {**PEOPLE["p1"], "birthday": "1990-01-02"}},
+    [{"id": "loc-old", "person_id": "p1", "city": "Elsewhere", "end": None}],
+    [{"id": "emp-old", "person_id": "p1", "company": "OtherCo", "end": None}],
+    [{"person_id": "p1", "sha256": "abc"}],
+    set(),
+)
+
+
+def _decided_env(mocker, decisions=()):
+    mocker.patch("people_sync.promote.load_event_rows", return_value=[])
+    mocker.patch("people_sync.promote.load_state", return_value=CONFLICTED)
+    mocker.patch("people_sync.promote.load_decisions", return_value=list(decisions))
+    insert = mocker.patch("people_sync.promote.somadata.insert")
+    sql = mocker.patch("people_sync.promote.somadata.sql", return_value=[])
+    return insert, sql
+
+
+def test_keep_soma_records_the_source_value_and_hides_the_conflict(mocker):
+    insert, sql = _decided_env(mocker)
+    result = promote.resolve("soma", fields=("city", "company"), apply_writes=True)
+    assert sorted(c["field"] for c in result["resolved"]) == ["city", "company"]
+    edges = insert.call_args.args[1]
+    assert insert.call_args.args[0] == "provenance"
+    assert all(
+        e["rel"] == "mentions"
+        and e["from_kind"] == "takeout"
+        and e["from_ref"] == "profiles/facebook/captures/observation.json"
+        and e["to_kind"] == "people"
+        and e["to_ref"] == "p1"
+        for e in edges
+    )
+    details = sorted((json.loads(e["detail"]) for e in edges), key=lambda d: d["field"])
+    assert [(d["decision"], d["field"], d["cue"]) for d in details] == [
+        ("keep-soma", "city", "Testville, Michigan"),
+        ("keep-soma", "company", "TestCo"),
+    ]
+    assert not [q for q in (c.args[0] for c in sql.call_args_list) if q.startswith("UPDATE")]
+
+    mocker.patch("people_sync.promote.load_decisions", return_value=details)
+    left = promote.run()["conflicts"]
+    assert [c["field"] for c in left] == ["birthday"]
+
+
+def test_a_kept_conflict_reappears_when_the_source_value_changes(mocker):
+    decision = {
+        "decision": "keep-soma",
+        "record_id": "facebook:r1",
+        "field": "city",
+        "cue": "Testville, Michigan",
+    }
+    _decided_env(mocker, [decision])
+    assert "city" not in [c["field"] for c in promote.run()["conflicts"]]
+    moved = (
+        [{**CONFLICTED[0][0], "location": "Newtown, Ohio"}],
+        *CONFLICTED[1:],
+    )
+    mocker.patch("people_sync.promote.load_state", return_value=moved)
+    assert "city" in [c["field"] for c in promote.run()["conflicts"]]
+
+
+def test_bulk_resolve_refuses_birthdays_without_one_record(mocker):
+    insert, _ = _decided_env(mocker)
+    with pytest.raises(ValueError, match="birthday"):
+        promote.resolve("soma", apply_writes=True)
+    with pytest.raises(ValueError, match="birthday"):
+        promote.resolve("source", fields=("birthday",), platforms=("facebook",), apply_writes=True)
+    insert.assert_not_called()
+    result = promote.resolve("soma", record="facebook:r1", fields=("birthday",), apply_writes=True)
+    assert [c["field"] for c in result["resolved"]] == ["birthday"]
+
+
+def test_keep_source_closes_the_old_rows_and_writes_the_new_value_with_evidence(mocker):
+    insert, sql = _decided_env(mocker)
+    result = promote.resolve("source", fields=("city", "company"), apply_writes=True)
+    assert len(result["resolved"]) == 2
+    updates = [c.args[0] for c in sql.call_args_list if c.args[0].startswith("UPDATE")]
+    assert any("person_locations SET end" in u and "'loc-old'" in u for u in updates)
+    assert any("person_employments SET end" in u and "'emp-old'" in u for u in updates)
+    tables = [c.args[0] for c in insert.call_args_list]
+    assert tables == ["person_locations", "person_employments", "provenance"]
+    loc = insert.call_args_list[0].args[1][0]
+    assert loc["city"] == "Testville, Michigan" and loc["id"] != "loc-old"
+    assert {e["rel"] for e in insert.call_args_list[-1].args[1]} == {"evidence_of"}
+
+
+def test_keep_source_birthday_updates_the_person_field(mocker):
+    _, sql = _decided_env(mocker)
+    promote.resolve("source", record="facebook:r1", fields=("birthday",), apply_writes=True)
+    assert any("UPDATE people SET birthday = '1999-01-01'" in c.args[0] for c in sql.call_args_list)
+
+
+def test_resolve_dry_run_writes_nothing(mocker):
+    insert, sql = _decided_env(mocker)
+    result = promote.resolve("source", fields=("city",))
+    assert [c["field"] for c in result["resolved"]] == ["city"] and result["applied"] == {}
+    insert.assert_not_called()
+    assert not [c for c in sql.call_args_list if not c.args[0].startswith("SELECT")]

@@ -205,7 +205,11 @@ def cmd_match(args: argparse.Namespace) -> None:
 
 
 def cmd_queue(args: argparse.Namespace) -> None:
-    print(json.dumps(somadata.sql(QUEUE_QUERY)))
+    from people_sync import triage
+
+    rows, counts = triage.queue(somadata.sql(QUEUE_QUERY), args.min_shared_events)
+    print(json.dumps(rows))
+    print(json.dumps(counts), file=sys.stderr)
 
 
 def cmd_new_person(args: argparse.Namespace) -> None:
@@ -379,6 +383,19 @@ def cmd_list(args: argparse.Namespace) -> None:
 def cmd_promote(args: argparse.Namespace) -> None:
     from people_sync import promote
 
+    if args.promote_command == "resolve":
+        try:
+            result = promote.resolve(
+                args.keep,
+                record=args.record,
+                fields=args.field,
+                platforms=args.platform or promote.PLATFORMS,
+                apply_writes=args.apply,
+            )
+        except ValueError as e:
+            sys.exit(str(e))
+        print(json.dumps(result))
+        return
     print(
         json.dumps(
             promote.run(
@@ -505,6 +522,13 @@ def build_parser() -> argparse.ArgumentParser:
     changes_p.set_defaults(func=cmd_changes)
 
     queue_p = sub.add_parser("queue", help="list pending ledger records for triage")
+    queue_p.add_argument(
+        "--min-shared-events",
+        type=int,
+        default=2,
+        help="a pending Partiful guest without another tie surfaces from this many shared "
+        "events (default 2); the rest are counted as quiet guests on stderr",
+    )
     queue_p.set_defaults(func=cmd_queue)
 
     new_person = sub.add_parser("new-person", help="create a Soma people row")
@@ -574,7 +598,25 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("location", "employment", "birthday", "birthday_month", "photo", "event"),
         help="limit to a fact kind (repeatable); conflicts are always listed",
     )
-    promote_p.set_defaults(func=cmd_promote)
+    promote_p.set_defaults(func=cmd_promote, promote_command=None)
+    promote_sub = promote_p.add_subparsers(dest="promote_command")
+    resolve_p = promote_sub.add_parser(
+        "resolve",
+        help="decide listed conflicts: keep the People value (remembered until the source "
+        "value changes) or take the source value (old one kept as history)",
+    )
+    resolve_p.add_argument("--keep", required=True, choices=("soma", "source"))
+    resolve_p.add_argument("--record", help="only this record's conflicts (required for birthdays)")
+    resolve_p.add_argument(
+        "--field",
+        "--kind",
+        dest="field",
+        action="append",
+        choices=("city", "company", "birthday"),
+        help="only conflicts on this field (repeatable)",
+    )
+    resolve_p.add_argument("--platform", action="append", help="limit to a platform (repeatable)")
+    resolve_p.add_argument("--apply", action="store_true", help="write (default: print only)")
 
     for name, (target, help_text) in DELEGATES.items():
         sub.add_parser(name, help=help_text, add_help=False)

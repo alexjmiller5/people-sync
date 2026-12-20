@@ -67,7 +67,8 @@ retained ones, and an explicit `--event-id` is always walked. It prints
 that failed mid-walk keeps what landed and can be re-walked by id). The
 unmatched guests of one event are
 `SELECT r.id, r.name, r.status FROM people_sync_records r, json_each(r.raw, '$.events') e WHERE r.source = 'partiful' AND json_extract(e.value, '$.id') = '<event id>' AND r.status = 'pending'`.
-Pass the
+`queue` surfaces only
+pending guests with a tie (see SKILL.md triage); pass the
 chosen events to `propose --events` (`{record id: [titles]}`) so a lone
 Partiful mutual who was at one of them earns a box.
 `unfollow` (ignored accounts the user still follows, per platform with URLs; the
@@ -116,3 +117,16 @@ the person's own Instagram / Snapchat / LinkedIn (plus TikTok and Twitter,
 kept as links only while those are not platform values); the ones the person
 lacks come back under `accounts` with their ledger record, if any. Each one
 is the user's call: `reconcile link <person> <ledger record>`.
+
+**Deciding conflicts.** `promote resolve --keep soma|source [--record ID]
+[--field city|company|birthday ...] [--platform P ...] [--apply]` (dry run by
+default; `--kind` is an alias of `--field`) decides the listed conflicts that
+match. `--keep soma` records the source value as a `mentions` provenance edge
+from its capture to the person; that conflict is no longer listed until the
+source shows a different value. `--keep source` takes the source value
+losslessly: open `person_locations` / `person_employments` rows are closed
+(`end` = today) and a new open row is written with its `evidence_of` edge; a
+birthday is updated in place (soma `history` keeps the old value). Birthdays
+are decided one at a time: a selection that includes a birthday conflict is
+refused unless `--record` is given. Bulk example: `promote resolve --keep soma
+--field city --field company --apply`.

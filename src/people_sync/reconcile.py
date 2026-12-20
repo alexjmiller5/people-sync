@@ -606,6 +606,26 @@ def ignore(record_ids: list[str], ops: Ops) -> None:
         )
 
 
+def unknown(record_ids: list[str], ops: Ops) -> None:
+    """The user does not know who these pending records are: remember the evidence
+    they had, so they stay out of the queue until it changes. Status stays pending."""
+    from people_sync import triage
+
+    held, followed = triage.load_handles()
+    for record_id in record_ids:
+        record = _one(f"SELECT * FROM people_sync_records WHERE id = {somadata.sq(record_id)}")
+        if not record:
+            sys.exit(f"no contact record {record_id}")
+        if record["status"] != "pending":
+            print(f"{record_id} is {record['status']} - not marked unknown")
+            continue
+        edge = triage.unknown_edge(record, held, followed)
+        if _one(f"SELECT id FROM provenance WHERE id = {somadata.sq(edge['id'])}"):
+            print(f"{record_id} is already unknown with this evidence")
+            continue
+        ops.insert("provenance", [edge])
+
+
 # --- cli ----------------------------------------------------------------------
 
 
@@ -649,6 +669,12 @@ def build_parser() -> argparse.ArgumentParser:
         "ignore", parents=[flags], help="mark pending records as not someone the user knows"
     )
     ignore_p.add_argument("record_ids", nargs="+")
+    unknown_p = sub.add_parser(
+        "unknown",
+        parents=[flags],
+        help="the user does not know these pending records: hide them until the evidence changes",
+    )
+    unknown_p.add_argument("record_ids", nargs="+")
     public_p = sub.add_parser(
         "public",
         parents=[flags],
@@ -676,6 +702,8 @@ def main(argv: list[str] | None = None) -> None:
         merge(args.survivor_id, args.loser_id, ops)
     elif args.command == "ignore":
         ignore(args.record_ids, ops)
+    elif args.command == "unknown":
+        unknown(args.record_ids, ops)
     else:
         create(args.record_id, ops, args.name, args.circle)
 

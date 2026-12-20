@@ -4,7 +4,7 @@ A profile row is a cache; a fact becomes estate data only here, and only
 with a provenance edge (soma-map: no edge, no write). Conservative by
 construction: fills empty values and adds rows, never overwrites or
 closes anything - a conflict (a different birthday, a different current
-city or employer) is reported for triage, not resolved. A more or less
+city or employer) is reported for triage until `resolve` decides it. A more or less
 specific form of a known value ("Boston, Massachusetts, United States" for
 "Boston, Massachusetts") counts as known, and so do a city's LinkedIn metro name and
 a state written out or abbreviated (`_city`). A bare country is not a city, and a LinkedIn
@@ -118,15 +118,18 @@ def plan(
 ) -> list[Op]:
     """Pure: what would be written, given the current estate."""
     open_locs: dict[str, dict[str, str]] = {}  # person -> {_city form: stored spelling}
+    open_ids: dict[tuple[str, str], list[str]] = {}  # (person, field) -> open row ids
     for row in locations:
         if row.get("end") is None:
             open_locs.setdefault(row["person_id"], {})[_city(row.get("city"))] = (
                 row.get("city") or ""
             )
+            open_ids.setdefault((row["person_id"], "city"), []).append(row.get("id"))
     open_jobs: dict[str, set[str]] = {}
     for row in employments:
         if row.get("end") is None:
             open_jobs.setdefault(row["person_id"], set()).add(_norm(row.get("company")))
+            open_ids.setdefault((row["person_id"], "company"), []).append(row.get("id"))
     photo_shas: dict[str, set[str]] = {}
     for row in photos:
         photo_shas.setdefault(row["person_id"], set()).add(row.get("sha256") or "")
@@ -157,7 +160,11 @@ def plan(
                         rid,
                         plat,
                         city,
-                        {"field": "city", "existing": sorted(open_locs[pid].values())},
+                        {
+                            "field": "city",
+                            "existing": sorted(open_locs[pid].values()),
+                            "existing_ids": open_ids.get((pid, "city"), []),
+                        },
                     )
                 )
             else:
@@ -176,7 +183,11 @@ def plan(
                         rid,
                         plat,
                         company,
-                        {"field": "company", "existing": sorted(open_jobs[pid])},
+                        {
+                            "field": "company",
+                            "existing": sorted(open_jobs[pid]),
+                            "existing_ids": open_ids.get((pid, "company"), []),
+                        },
                     )
                 )
             else:
@@ -412,10 +423,10 @@ def load_state(
         )
     }
     locations = somadata.sql(
-        "SELECT person_id, city, end FROM person_locations WHERE deleted_at IS NULL"
+        "SELECT id, person_id, city, end FROM person_locations WHERE deleted_at IS NULL"
     )
     employments = somadata.sql(
-        "SELECT person_id, company, end FROM person_employments WHERE deleted_at IS NULL"
+        "SELECT id, person_id, company, end FROM person_employments WHERE deleted_at IS NULL"
     )
     photos = somadata.sql("SELECT person_id, sha256 FROM person_photos WHERE deleted_at IS NULL")
     edges = {
@@ -457,7 +468,7 @@ def apply(ops: list[Op]) -> dict:
         if op.kind == "conflict":
             continue
         if op.kind == "location":
-            row_id = f"loc:{op.person_id}:{op.record_id}"
+            row_id = op.detail.get("row_id") or f"loc:{op.person_id}:{op.record_id}"
             somadata.insert(
                 "person_locations",
                 [
@@ -475,7 +486,7 @@ def apply(ops: list[Op]) -> dict:
             )
             edges.append(_edge(op, "person_locations", row_id, "city", True))
         elif op.kind == "employment":
-            row_id = f"emp:{op.person_id}:{op.record_id}"
+            row_id = op.detail.get("row_id") or f"emp:{op.person_id}:{op.record_id}"
             somadata.insert(
                 "person_employments",
                 [
@@ -563,7 +574,8 @@ def _classified_company(p: dict) -> bool:
     return p["work"][0] in (listed or [])
 
 
-def run(apply_writes: bool = False, platforms=PLATFORMS, kinds=None) -> dict:
+def _planned(platforms) -> tuple[tuple, list[Op]]:
+    """The current plan, minus conflicts already decided for the same source value."""
     state = load_state(platforms)
     profiles = [
         {**p, "work": None}
@@ -571,7 +583,18 @@ def run(apply_writes: bool = False, platforms=PLATFORMS, kinds=None) -> dict:
         else p
         for p in state[0]
     ]
-    ops = plan(profiles, *state[1:])
+    decided = {_decision_key(d["record_id"], d["field"], d["cue"]) for d in load_decisions()}
+    ops = [
+        op
+        for op in plan(profiles, *state[1:])
+        if op.kind != "conflict"
+        or _decision_key(op.record_id, op.detail["field"], op.value) not in decided
+    ]
+    return state, ops
+
+
+def run(apply_writes: bool = False, platforms=PLATFORMS, kinds=None) -> dict:
+    state, ops = _planned(platforms)
     if "partiful" in platforms:
         ops += event_ops(load_event_rows(), state[-1])
     if kinds:
@@ -595,7 +618,7 @@ def run(apply_writes: bool = False, platforms=PLATFORMS, kinds=None) -> dict:
                     "record_id": op.record_id,
                     "platform": op.platform,
                     "value": op.value,
-                    **op.detail,
+                    **{k: v for k, v in op.detail.items() if k != "existing_ids"},
                 }
             )
         else:
@@ -617,3 +640,138 @@ def run(apply_writes: bool = False, platforms=PLATFORMS, kinds=None) -> dict:
     if apply_writes:
         summary["applied"] = apply(ops)
     return summary
+
+
+# --- remembered conflict decisions ---------------------------------------------
+
+BIRTHDAY_FIELDS = ("birthday", "slightly_known_birthday")
+CLOSE_TABLES = {"city": "person_locations", "company": "person_employments"}
+
+
+def _decision_key(record_id: str, field_name: str, value: str) -> tuple[str, str, str]:
+    return record_id, field_name, _norm(value)
+
+
+def load_decisions() -> list[dict]:
+    """Keep-soma decisions: `mentions` edges from a capture to the person, each
+    carrying the record, field and source value it settled."""
+    out = []
+    for row in somadata.sql(
+        "SELECT detail FROM provenance WHERE from_kind = 'takeout' AND rel = 'mentions' "
+        "AND to_kind = 'people' AND deleted_at IS NULL"
+    ):
+        try:
+            d = json.loads(row.get("detail") or "{}")
+        except json.JSONDecodeError:
+            continue
+        if d.get("decision") == "keep-soma" and d.get("record_id") and d.get("field"):
+            out.append(d)
+    return out
+
+
+def _keep_soma_edge(op: Op) -> dict:
+    field_name = op.detail["field"]
+    existing = op.detail.get("existing")
+    detail = {
+        "decision": "keep-soma",
+        "record_id": op.record_id,
+        "field": field_name,
+        "cue": op.value,
+        "existing": existing,
+        "context": f"{op.platform} lists {field_name} {op.value!r}; the owner kept "
+        f"{existing!r} in People",
+        "confidence": "low",
+    }
+    return {
+        "id": capture_edge_id(op.raw_r2_key, "people", op.person_id, "mentions", field_name),
+        "from_kind": "takeout",
+        "from_ref": op.raw_r2_key,
+        "to_kind": "people",
+        "to_ref": op.person_id,
+        "field": None,
+        "rel": "mentions",
+        "detail": json.dumps(detail),
+        "asserted_by": _asserted_by(),
+    }
+
+
+def _source_op(op: Op) -> Op:
+    """The write that takes the source value: a new open row (the old ones are closed,
+    so they stay as history) or the person field (its old value stays in `history`)."""
+    f = op.detail["field"]
+    if f in CLOSE_TABLES:
+        kind = "location" if f == "city" else "employment"
+        prefix = "loc" if f == "city" else "emp"
+        digest = capture_edge_id(op.raw_r2_key, CLOSE_TABLES[f], op.person_id, "kept", f)[-12:]
+        row_id = f"{prefix}:{op.person_id}:{op.record_id}:{digest}"
+        return Op(kind, op.person_id, op.record_id, op.platform, op.value,
+                  {"cue": op.value, "row_id": row_id}, op.raw_r2_key)  # fmt: skip
+    if f == "birthday" and re.fullmatch(r"\d{4}-\d{2}-\d{2}|--\d{2}-\d{2}", op.value):
+        return Op("birthday", op.person_id, op.record_id, op.platform, op.value,
+                  {"cue": op.value}, op.raw_r2_key)  # fmt: skip
+    if f == "slightly_known_birthday":
+        return Op("birthday_month", op.person_id, op.record_id, op.platform, op.value,
+                  {"cue": op.value}, op.raw_r2_key)  # fmt: skip
+    raise ValueError(f"{op.record_id}: a month-only {op.value!r} cannot replace a full birthday")
+
+
+def resolve(
+    keep: str,
+    record: str | None = None,
+    fields=None,
+    platforms=PLATFORMS,
+    apply_writes: bool = False,
+) -> dict:
+    """Decide the listed conflicts matching the filters. `keep="soma"` records the
+    source value as a `mentions` edge so the conflict stays quiet until that value
+    changes; `keep="source"` writes it losslessly. Birthdays go one record at a time."""
+    if keep not in ("soma", "source"):
+        raise ValueError("keep is soma or source")
+    wanted = set(fields or ())
+    if "birthday" in wanted:
+        wanted.add("slightly_known_birthday")
+    _, ops = _planned(platforms)
+    chosen = [
+        op
+        for op in ops
+        if op.kind == "conflict"
+        and (record is None or op.record_id == record)
+        and (not wanted or op.detail["field"] in wanted)
+    ]
+    if record is None and any(op.detail["field"] in BIRTHDAY_FIELDS for op in chosen):
+        raise ValueError(
+            "birthday conflicts are decided one at a time: add --record, or --field city/company"
+        )
+    if any(not op.raw_r2_key for op in chosen):
+        raise ValueError("missing capture evidence")
+    writes = [_source_op(op) for op in chosen] if keep == "source" else []
+    applied: dict[str, int] = {}
+    if apply_writes and chosen:
+        if keep == "soma":
+            somadata.insert("provenance", [_keep_soma_edge(op) for op in chosen])
+            applied["keep-soma"] = len(chosen)
+        else:
+            today = somadata.now_iso()[:10]
+            for op in chosen:
+                ids = [i for i in op.detail.get("existing_ids") or [] if i]
+                if op.detail["field"] in CLOSE_TABLES and ids:
+                    somadata.sql(
+                        f"UPDATE {CLOSE_TABLES[op.detail['field']]} SET end = {somadata.sq(today)} "
+                        f"WHERE id IN ({', '.join(somadata.sq(i) for i in ids)}) AND end IS NULL"
+                    )
+            applied = apply(writes)
+    return {
+        "keep": keep,
+        "resolved": [
+            {
+                "person_id": op.person_id,
+                "record_id": op.record_id,
+                "platform": op.platform,
+                "value": op.value,
+                "field": op.detail["field"],
+                "existing": op.detail.get("existing"),
+            }
+            for op in chosen
+        ],
+        "applied": applied,
+    }

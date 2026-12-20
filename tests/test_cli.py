@@ -486,3 +486,28 @@ def test_ingest_partial_export_skips_absence_pass(partial, complete, monkeypatch
     path.write_text("First Name,Last Name,URL\nExample,Person,https://linkedin.com/in/example\n")
     cli.main(["ingest", "linkedin", "--path", str(path), *(["--partial"] if partial else [])])
     assert seen == [complete]
+
+
+def test_promote_resolve_passes_its_filters(mocker, capsys):
+    resolve = mocker.patch("people_sync.promote.resolve", return_value={"resolved": []})
+    cli.main(["promote", "resolve", "--keep", "soma", "--kind", "city", "--field", "company",
+              "--platform", "facebook"])  # fmt: skip
+    resolve.assert_called_once_with(
+        "soma", record=None, fields=["city", "company"], platforms=["facebook"], apply_writes=False
+    )
+    cli.main(["promote", "resolve", "--keep", "source", "--record", "facebook:r1",
+              "--field", "birthday", "--apply"])  # fmt: skip
+    assert resolve.call_args.kwargs["record"] == "facebook:r1"
+    assert resolve.call_args.kwargs["apply_writes"] is True
+
+
+def test_promote_without_resolve_still_plans(mocker, capsys):
+    run = mocker.patch("people_sync.promote.run", return_value={})
+    cli.main(["promote", "--apply"])
+    assert run.call_args.kwargs["apply_writes"] is True
+
+
+def test_promote_resolve_refusal_exits_with_the_reason(mocker):
+    mocker.patch("people_sync.promote.resolve", side_effect=ValueError("birthday one at a time"))
+    with pytest.raises(SystemExit, match="birthday"):
+        cli.main(["promote", "resolve", "--keep", "soma"])

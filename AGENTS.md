@@ -32,7 +32,8 @@ src/people_sync/
                    (run.py), per-platform extractors, and the login flow
                    (login.py) with its selector table (login_specs.py)
 tests/             pytest, synthetic fixtures only
-  reconcile.py     triage link/merge/create (`people-sync reconcile`)
+  reconcile.py     triage link/merge/create/ignore/unknown (`people-sync reconcile`)
+  triage.py        quiet Partiful queue: tie rules and "don't know" fingerprints
   google_cleanup.py Google write-back cleanup (`people-sync google-cleanup`)
   port.py          Apple-only people into Google contacts (`people-sync port google`)
   push.py          People's company + contact photo onto linked Google contacts (`push google`)
@@ -418,6 +419,21 @@ file, never the mutable profile row. The report exposes `missing_evidence` and
 edges remain unchanged. Import-edge detail is null; promotion detail contains
 only assertion properties. Replay remains proposal-only and preserves the
 original capture identity/time without writing or claiming a fresh visit.
+
+`promote resolve` decides conflicts. Keep-soma decisions are `mentions` edges
+(takeout capture -> `people`, `field` null) whose detail holds `decision:
+keep-soma`, record, field and source value; `_planned` drops a conflict whose
+(record, field, normalized value) has one, so a changed value lists again.
+Keep-source closes open location/employment rows and inserts a new row under
+a capture-derived id, or updates the birthday field. Bulk selections that
+include a birthday are refused without `--record`.
+
+`triage.py` filters Partiful rows out of `queue` without a tie (shared events
+>= `--min-shared-events`, or an Instagram handle on `person_accounts` or an
+`instagram` ledger record; Partiful raw has no phone). `reconcile unknown`
+writes a `mentions` edge from `manual` to the record with the evidence
+fingerprint (event ids, handles, handle ties); the latest fingerprint hides
+the record while unchanged. Neither ever changes `status`.
 
 Birthdays are `YYYY-MM-DD`. A source that gives a month and day but no year
 is stored ISO 8601 style as `--MM-DD`; filter with

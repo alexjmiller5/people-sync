@@ -92,6 +92,9 @@ Read the one that matches the task; `people-sync <command> --help` covers flags.
    - `new-person --name "<Full Name>"` for someone the estate never had.
    - `reconcile public <record_id> --organization|--figure|--festival <id>` for a reviewed non-personal account (owner created through `soma` first). Known friends stay people; never classify from follower counts. Public records stay public on re-import and off the unfollow list; rerun with the same owner to repair an interrupted write.
    - `reconcile ignore <record_id>` for strangers; refuses matched or public records.
+   - `reconcile unknown <record_id>... [--apply]` when the user does not know who a pending record is: it stays pending but leaves the queue until its evidence changes (a new shared event, handle or tie), then returns with `resurfaced` naming what changed. Never `ignore` a "don't know".
+
+   Pending Partiful guests appear in `queue` only with a tie (each row's `ties`): at least `--min-shared-events` shared events (default 2), or an Instagram handle a People person holds or that is in the user's Instagram records. The others stay pending; stderr reports `{"quiet_guests": N, "unknown_hidden": M}` - mention the counts, do not list them.
 
    Record what the user volunteers in the right table: `people.circle_ids` (ids of existing `circles` rows; `reconcile --circle` takes the exact label), birthday fields, `person_locations`, `person_employments`, `person_relations`, `people.notes`. For many same-name candidates, build the review page first.
 5. **Google Contacts.** `port google` (Apple-only people), `pull google` then `push google`, then `google-cleanup`; preview first every time (google-contacts.md).

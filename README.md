@@ -59,7 +59,8 @@ uv run python -m people_sync <command>
 | `observations [--state-dir <d> \| --input <capture.json>] [--apply]` | Previews an immutable source-entry index; apply verifies retained bytes and inserts missing observations and provenance |
 | `replay --input <capture.json> [--compare <prev>] [--output <p>]` | Parses a retained capture offline into a proposal, with no network and no estate writes |
 | `match` | Auto-links unambiguous pending records to existing people and writes their `person_accounts` rows |
-| `queue` | Prints the pending triage queue as JSON, suggestions first |
+| `queue [--min-shared-events N]` | Prints the pending triage queue as JSON, suggestions first. A pending Partiful guest is listed only with a tie (N shared events, default 2, or an Instagram handle held by a person or in the Instagram records) and not after an unchanged "don't know"; the hidden counts go to stderr |
+| `promote resolve --keep soma\|source` | Decides listed promote conflicts (`--record`, `--field`, `--platform`; dry run, `--apply`); birthdays only with `--record` |
 | `new-person --name <name>` | Creates a Soma `people` row with a generated ID |
 | `photos store --person <id> --platform <p> --file <path>` | Stores a profile photo in R2 and appends a `person_photos` row, deduped by sha256 |
 | `photos rekey [--apply]` | Copies photos stored under a key a client cannot request (legacy `?`, `=`, quotes) to the safe key, verifies the sha256, and repoints their rows with provenance; dry run by default, the old object stays |
