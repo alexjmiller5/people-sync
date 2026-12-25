@@ -29,6 +29,7 @@ the deterministic provenance edge id.
 import json
 import os
 import re
+from datetime import datetime
 from dataclasses import dataclass, field
 
 from people_sync import somadata
@@ -457,6 +458,18 @@ def _edge(op: Op, to_kind: str, to_ref: str, field_name: str | None, created: bo
     }
 
 
+def event_start(display: str | None) -> dict:
+    """Preserve platform text. A local clock reading cannot establish UTC."""
+    fields = {"start_display": display}
+    if display and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", display):
+        try:
+            start = datetime.fromisoformat(display)
+        except ValueError:
+            return fields
+        fields.update(starts_on=start.date().isoformat(), start_time=display[11:])
+    return fields
+
+
 def apply(ops: list[Op]) -> dict:
     """Write the plan: rows + their edges, one op at a time (each op is
     independently idempotent, so a crash mid-way is a re-run)."""
@@ -524,7 +537,7 @@ def apply(ops: list[Op]) -> dict:
                         "platform": op.platform,
                         "event_id": op.value,
                         "title": op.detail.get("title") or op.value,
-                        "starts_at": op.detail.get("starts_at"),
+                        **event_start(op.detail.get("starts_at")),
                         "role": op.detail.get("role") or "went",
                         "url": f"https://partiful.com/e/{op.value}",
                     }

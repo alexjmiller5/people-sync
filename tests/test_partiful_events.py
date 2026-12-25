@@ -153,7 +153,9 @@ def test_event_ops_promote_once_with_evidence(mocker):
         "platform": "partiful",
         "event_id": "ev1",
         "title": "Rave",
-        "starts_at": "2025-03-08T21:30",
+        "start_display": "2025-03-08T21:30",
+        "starts_on": "2025-03-08",
+        "start_time": "21:30",
         "role": "went",
         "url": "https://partiful.com/e/ev1",
     }
@@ -438,3 +440,8 @@ def test_list_partiful_events_walks_only_new_events_and_prints_their_counts(
             "error": "guest-list-hidden",
         },
     ]
+
+
+def test_start_display_without_year_or_valid_day_stays_unparsed():
+    for display in ("Fri 8/21 at 8pm", "2025-02-29T12:30", None):
+        assert promote.event_start(display) == {"start_display": display}

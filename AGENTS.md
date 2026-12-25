@@ -138,7 +138,9 @@ list data, read once, no visits); `ingest_guest`
 merges the event into the record's `raw.events` (id, title, starts_at, role,
 capture_key) without touching its other fields, and `promote.event_ops` writes
 `person_events` rows for matched records with `evidence_of` edges to that
-capture. Guest sections come from the dialog's counts (`assign_sections`),
+capture. Promotion retains the source in `start_display` and splits valid local
+ISO minute values into `starts_on` and `start_time` without assuming a zone.
+Guest sections come from the dialog's counts (`assign_sections`),
 not per-row labels. By default `list partiful-events` skips an event whose
 guest list was already retained: `retained_event_ids` reads the event ids
 landed in partiful records' `raw.events` (each carrying its capture key), which
