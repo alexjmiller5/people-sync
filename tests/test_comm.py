@@ -849,6 +849,27 @@ def test_a_deleted_import_time_person_gets_no_summary():
     assert [s["person_id"] for s in kept] == [PERSON_B]
 
 
+def test_channel_coverage_ends_a_backup_at_its_last_event_not_when_it_was_read():
+    live = {
+        "source": "apple_messages",
+        "source_instance": "live",
+        "coverage": "complete",
+        "event_min_at": "2017-08-11T00:00:00.000Z",
+        "event_max_at": "2026-10-08T00:00:00.000Z",
+        "window_end": "2026-10-09T00:00:00.000Z",
+    }
+    backup = {
+        **live,
+        "source_instance": "backup:old/chat.db",
+        "event_min_at": "2014-09-29T00:00:00.000Z",
+        "event_max_at": "2017-03-29T00:00:00.000Z",
+        "window_end": "2026-12-28T00:00:00.000Z",
+    }
+    want = ("2014-09-29T00:00:00.000Z", "2026-10-09T00:00:00.000Z")
+    assert comm.channel_coverage([live, backup])["imessage"] == want
+    assert comm.channel_coverage([backup, live])["imessage"] == want
+
+
 def test_channel_coverage_intersects_whatsapp_messages_and_calls():
     imports = [
         {

@@ -1229,16 +1229,17 @@ def _earlier(a, b):
 
 def channel_coverage(imports: list[dict]) -> dict[str, tuple[str, str]]:
     """{channel: (coverage_start, coverage_end)}: a source spans its earliest landed
-    event to its latest completed read; a channel fed by two sources (WhatsApp messages
+    event to its latest completed read (a backup, to its last event); a channel fed by two sources (WhatsApp messages
     and calls) covers only where both do."""
     spans: dict[str, tuple] = {}
     for row in imports:
         if row["coverage"] == "unavailable":
             continue
         lo, hi = spans.get(row["source"], (None, None))
+        live = row.get("source_instance", "live") == "live"
         spans[row["source"]] = (
             _earlier(lo, row.get("event_min_at")),
-            _later(hi, row.get("window_end")),
+            _later(hi, row.get("window_end" if live else "event_max_at")),
         )
     out = {}
     for channel, feeding in COVERAGE_SOURCES.items():
@@ -1577,7 +1578,8 @@ def cmd_refresh(args) -> None:
         rows = local_aggregates(state)
     resolver, inputs = load_resolver(dict(LIVE))
     imports = somadata.sql(
-        "SELECT source, coverage, event_min_at, window_end FROM communication_imports "
+        "SELECT source, source_instance, coverage, event_min_at, event_max_at, window_end "
+        "FROM communication_imports "
         "WHERE deleted_at IS NULL"
     )
     now = datetime.now(timezone.utc)
