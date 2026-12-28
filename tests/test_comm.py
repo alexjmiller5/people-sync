@@ -594,6 +594,32 @@ def test_apple_call_rules(stores, tmp_path):
 # --- WhatsApp -----------------------------------------------------------------------------
 
 
+def test_apple_messages_reads_a_store_older_than_the_newer_columns(stores, tmp_path):
+    # OS X 10.10's chat.db: no item_type, associated_message_type or destination_caller_id,
+    # and dates in whole seconds.
+    db = sqlite3.connect(stores["apple_messages"])
+    for column in ("item_type", "associated_message_type", "destination_caller_id"):
+        db.execute(f"ALTER TABLE message DROP COLUMN {column}")
+    db.execute("UPDATE message SET date = date / 1000000000")
+    db.commit()
+    db.close()
+    hub = FakeHub()
+    report = run("apple_messages", stores, tmp_path / "state", hub)
+    got = by_id(hub, "apple_messages")
+    assert report["coverage"] == "complete" and report["observed_rows"] == 13
+    assert got["G-1"]["at"] == iso(T0) and got["G-1"]["person_id"] == PERSON_A
+    assert report["excluded_by_reason"] == {"failed": 1, "no-chat": 1}
+
+
+def test_apple_messages_missing_a_required_column_stays_unavailable(stores, tmp_path):
+    db = sqlite3.connect(stores["apple_messages"])
+    db.execute("ALTER TABLE message DROP COLUMN is_sent")
+    db.commit()
+    db.close()
+    report = run("apple_messages", stores, tmp_path / "state", FakeHub())
+    assert report["coverage"] == "unavailable" and report["accepted"] == 0
+
+
 def test_whatsapp_message_rules(stores, tmp_path):
     hub = FakeHub()
     report = run("whatsapp_messages", stores, tmp_path / "state", hub)

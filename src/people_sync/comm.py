@@ -352,11 +352,17 @@ LEFT JOIN chat_handle ch ON ch.chat_id = c.ROWID
 LEFT JOIN handle s ON s.ROWID = m.handle_id
 WHERE m.ROWID > ? ORDER BY m.ROWID
 """
+# Columns a store from before macOS 10.12 lacks; there they read as NULL.
+# shortcut: such a store names no own number, so a chat with yourself counts as direct;
+# read message.account if one ever holds a self chat
+_NEWER_COLUMNS = ("item_type", "associated_message_type", "destination_caller_id")
 _MESSAGE_CHANNELS = {"iMessage": "imessage", "iMessageLite": "imessage", "SMS": "sms", "RCS": "rcs"}
 _CHAT_STYLES = {45: "direct", 43: "group"}
 
 
-def _own_apple(conn) -> tuple[set[str], set[str]]:
+def _own_apple(conn, present: set[str]) -> tuple[set[str], set[str]]:
+    if "destination_caller_id" not in present:
+        return set(), set()
     raw = {
         v
         for (v,) in conn.execute(
@@ -370,8 +376,13 @@ def _own_apple(conn) -> tuple[set[str], set[str]]:
 
 
 def apple_messages(conn, after, resolver, instance, **_):
-    own_raw, own_refs = _own_apple(conn)
-    for row in conn.execute(_APPLE_MESSAGES, (after,)):
+    present = {column[1] for column in conn.execute("PRAGMA table_info(message)")}
+    own_raw, own_refs = _own_apple(conn, present)
+    query = _APPLE_MESSAGES
+    for column in _NEWER_COLUMNS:
+        if column not in present:
+            query = query.replace(f"m.{column}", "NULL")
+    for row in conn.execute(query, (after,)):
         (
             pk,
             guid,

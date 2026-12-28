@@ -46,6 +46,12 @@ the checkpoint so the next run re-reads it. A call is `answered` only on an
 explicit source outcome (Apple `ZANSWERED=1`, WhatsApp outcome 0): Apple records
 no outcome for outgoing calls, so those stay `unknown` whatever their duration.
 
+**Old Messages stores.** A `chat.db` from before macOS 10.12 imports with
+`--store`: it has no reaction, service-item or own-number columns, so those
+exclusions cannot fire and a chat with yourself would count as direct. Check
+for one before importing. Merge a copied store's `-wal` into it first
+(`sqlite3 chat.db ".backup merged.db"`).
+
 **Identity.** Participants resolve only through confirmed `person_accounts`
 links (`apple_contacts`, `google_contacts` through the CardDAV external id,
 `whatsapp` LIDs and the number WhatsApp pairs with them), matched in memory
