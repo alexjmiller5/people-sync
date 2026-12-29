@@ -157,7 +157,7 @@ def soma_state(person: dict, phones: list, emails: list, addresses: list) -> dic
         "names": {ours: _text(person.get(col)) for ours, _, col in NAME_KEYS},
         "export_names": {
             "given": given,
-            "middle": _text(person.get("middle_name")),
+            "middle": None,  # middle names stay in soma
             "family": _text(person.get("last_name")),
         },
         "name": person.get("name"),
@@ -224,6 +224,8 @@ def diff(soma: dict, google: dict, status: str) -> list[dict]:
     projected = soma.get("export_names", s_names)
     if projected != s_names and g_names["given"] == projected["given"]:
         g_names["given"] = s_names["given"]
+    if not projected["middle"] and not g_names["middle"]:
+        g_names["middle"] = s_names["middle"]  # never exported, so not lost in Google
     if any(g_names.values()) and g_names != s_names:
         conflict = None
         if any(s_names.values()):

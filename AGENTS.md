@@ -826,6 +826,7 @@ reviewed alias that must keep the canonical given name. Nonblank nicknames
 with no exact decision stop the contact pass before provider access. No automatic
 classification or migration of existing values. Rename reconciliation preserves
 previous names in aka notes, never populating nickname. Both export paths retain
-middle/family names and canonical Soma identity. Pull recognizes the reviewed
+the family name and canonical Soma identity, and never send `middle_name`: it
+stays in Soma, and pull treats its absence in Google as expected. Pull recognizes the reviewed
 projection without importing it into first_name; other Google edits still need
 review. Photo-only operations do not load these decisions.

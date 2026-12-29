@@ -150,7 +150,7 @@ and conflict items wait for the user: build the review page from
 into soma: a lost number is retired, a lost address gets an end date) or `soma`
 (keep soma; push restores Google). Birthday conflicts follow the user's own
 ruling (each one individually). A contact with nothing open is marked;
-`push google --field contact` writes names, numbers, emails, current
+`push google --field contact` writes names (never the middle name, which stays in soma), numbers, emails, current
 addresses and birthday from soma onto marked, unchanged contacts only, reads
 them back and re-marks them. A contact never pulled is counted, never written.
 
@@ -179,7 +179,7 @@ values are historical merge aliases. Store decisions outside the checkout in
 ```
 
 `use: true` selects that reviewed preferred nickname as Google's givenName,
-retaining middle/family names. `use: false` keeps the canonical name for a
+retaining the family name. `use: false` keeps the canonical name for a
 reviewed alias. Missing/stale decisions stop the pass before provider access;
 never create decisions by guessing or bulk treating aliases as preferences.
 `--nicknames PATH` overrides the file for pull, push and port. Use the same

@@ -183,6 +183,8 @@ def name_parts(person: dict, cards: list[dict]) -> tuple[dict, list[str]]:
     given = nicknames.given(person, parts.get("givenName"))
     if given:
         parts["givenName"] = given
+    if len(parts) > 1:
+        parts.pop("middleName", None)  # middle names stay in soma
     return parts, flags
 
 

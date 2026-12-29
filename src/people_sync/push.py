@@ -10,7 +10,7 @@ writes them one way.
   full size) is only marked; anything else goes through port's `updateContactPhoto`
   call and its read-back.
 
-- **Contact** = names, phones, emails, current postal addresses and birthday from soma
+- **Contact** = names (never the middle name), phones, emails, current postal addresses and birthday from soma
   (`contact` module), written only onto contacts `pull google` marked as reviewed and
   Google has not changed since.
 

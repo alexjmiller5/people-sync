@@ -24,9 +24,7 @@ def test_reviewed_preference_exports_without_changing_canonical_identity():
     p = PERSON | {"nickname_export": True}
     state = contact.soma_state(p, [], [], [])
     assert state["names"]["given"] == "Example"
-    assert contact.to_google(state)["names"] == [
-        {"givenName": "Éx", "middleName": "Middle", "familyName": "Family"}
-    ]
+    assert contact.to_google(state)["names"] == [{"givenName": "Éx", "familyName": "Family"}]
     assert port.name_parts(p, [])[0] == contact.to_google(state)["names"][0]
     g = contact.google_state({"names": contact.to_google(state)["names"]})
     assert contact.diff(state, g, "changed") == []
@@ -34,6 +32,23 @@ def test_reviewed_preference_exports_without_changing_canonical_identity():
     (item,) = contact.diff(state, g, "changed")
     assert item["kind"] == "conflict"
     assert item["google"]["given"] == "Example"
+
+
+def test_middle_name_stays_in_soma_and_out_of_google():
+    p = PERSON | {"nickname": None}
+    state = contact.soma_state(p, [], [], [])
+    exported = contact.to_google(state)["names"]
+    assert exported == [{"givenName": "Example", "familyName": "Family"}]
+    assert port.name_parts(p, []) == (exported[0], [])
+    assert state["names"]["middle"] == "Middle"
+    g = contact.google_state({"names": exported})
+    assert contact.diff(state, g, "changed") == []
+    # accepting a family-name edit made in Google must not drop the middle name from soma
+    g["names"]["family"] = "Changed"
+    (item,) = contact.diff(state, g, "changed")
+    writes = contact.Writes()
+    writes.take(p["id"], "people/c1", item, "2026-01-01")
+    assert writes.people[p["id"]]["name"] == "Example Middle Changed"
 
 
 def test_reviewed_alias_keeps_official_name():

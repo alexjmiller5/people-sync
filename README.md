@@ -109,7 +109,7 @@ A candidate is a live person with an `apple_contacts` account and no
 `google_contacts` one. Every linked Apple card is read from the local address
 books, plus `PEOPLE_SYNC_ADDRESSBOOK_HOST`'s over ssh, and held in memory: numbers,
 emails and birthdays never reach soma, a capture or the output. The preview shows
-per person the People name parts to write, phone count and types (an unlabeled or
+per person the People name parts to write (never the middle name), phone count and types (an unlabeled or
 custom-labeled number is written as `mobile` and shown as "assumed mobile"), email
 count, birthday yes/no, the photo (`yes (will upload)`, `skipped (<reason>)` or `no`),
 flags (an Apple name that differs from People, name parts that do not spell the
@@ -148,7 +148,7 @@ same for people already in Google whose contact shows only the default photo.
   bytes at full size) is only marked. A person without one keeps whatever photo
   Google has; `photos pick` fills the gaps by source order.
 
-- **Contact** = names, phone numbers, emails, current postal addresses and birthday from
+- **Contact** = names (given and family; a middle name stays in soma), phone numbers, emails, current postal addresses and birthday from
   `person_phones`, `person_emails`, street rows of `person_locations` and `people`,
   written only onto contacts that `pull google` marked as reviewed and Google has not
   changed since (the mark in `clientData` is the People id plus the fingerprint of the contact fields).
@@ -561,7 +561,7 @@ values are historical merge aliases. Store decisions outside the checkout in
 ```
 
 `use: true` selects that reviewed preferred nickname as Google's givenName,
-retaining middle/family names. `use: false` keeps the canonical name for a
+retaining the family name. `use: false` keeps the canonical name for a
 reviewed alias. Missing/stale decisions stop the pass before provider access;
 never create decisions by guessing or bulk treating aliases as preferences.
 `--nicknames PATH` overrides the file for pull, push and port. Use the same
