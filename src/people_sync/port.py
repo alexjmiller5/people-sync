@@ -35,7 +35,8 @@ from dataclasses import dataclass, field
 from people_sync import comm, nicknames, phone, reconcile, somadata
 
 CANDIDATES_SQL = """
-SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, a.source_id AS apple_id
+SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname,
+  p.google_contacts_name, a.source_id AS apple_id
 FROM people p
 JOIN person_accounts a ON a.person_id = p.id AND a.platform = 'apple_contacts'
   AND a.deleted_at IS NULL AND a.source_id IS NOT NULL
@@ -180,6 +181,9 @@ def name_parts(person: dict, cards: list[dict]) -> tuple[dict, list[str]]:
         flag = f"Apple card name {shown!r} differs from People; People's is written"
         if apple != [parts.get(k) for _, k in NAME_KEYS] and flag not in flags:
             flags.append(flag)
+    if exception := nicknames.exception(person):
+        names = {"givenName": exception["given"], "familyName": exception["family"]}
+        return {k: v for k, v in names.items() if v}, flags
     given = nicknames.given(person, parts.get("givenName"))
     if given:
         parts["givenName"] = given

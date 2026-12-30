@@ -93,3 +93,59 @@ def test_blank_nickname_preserves_existing_name_fallback(value):
     assert (
         contact.to_google(contact.soma_state(p, [], [], []))["names"][0]["givenName"] == "Example"
     )
+
+
+# --- people.google_contacts_name: the rare whole-name exception ------------------
+
+EXCEPTION = PERSON | {"nickname_export": True, "google_contacts_name": " Gran  Family "}
+
+
+def test_exception_replaces_the_whole_google_name_and_beats_the_nickname():
+    state = contact.soma_state(EXCEPTION, [], [], [])
+    names = [{"givenName": "Gran", "familyName": "Family"}]
+    assert contact.to_google(state)["names"] == names
+    assert port.name_parts(EXCEPTION, [])[0] == names[0]
+    assert state["names"]["given"] == "Example"
+    assert contact.diff(state, contact.google_state({"names": names}), "changed") == []
+
+
+def test_one_word_exception_drops_the_family_name():
+    p = EXCEPTION | {"google_contacts_name": "Gran"}
+    state = contact.soma_state(p, [], [], [])
+    assert contact.to_google(state)["names"] == [{"givenName": "Gran"}]
+    assert port.name_parts(p, [])[0] == {"givenName": "Gran"}
+    assert (
+        contact.diff(state, contact.google_state({"names": [{"givenName": "Gran"}]}), "new") == []
+    )
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_blank_exception_changes_nothing(value):
+    p = PERSON | {"nickname_export": True}
+    assert contact.soma_state(p | {"google_contacts_name": value}, [], [], []) == (
+        contact.soma_state(p, [], [], [])
+    )
+
+
+@pytest.mark.parametrize("name", ["Nana", "Example Family"])
+def test_google_rename_updates_the_exception_never_the_real_name(name):
+    state = contact.soma_state(EXCEPTION, [], [], [])
+    given, _, family = name.partition(" ")
+    g = contact.google_state({"names": [{"givenName": given, "familyName": family}]})
+    (item,) = contact.diff(state, g, "changed")
+    assert (item["kind"], item["field"], item["soma"]) == (
+        "conflict",
+        "google_contacts_name",
+        "Gran Family",
+    )
+    writes = contact.Writes()
+    writes.take(EXCEPTION["id"], "people/c1", item, "2026-01-01")
+    assert writes.people == {EXCEPTION["id"]: {"google_contacts_name": name}}
+    assert writes.edges[0]["field"] == "google_contacts_name"
+
+
+def test_every_google_query_reads_the_exception():
+    from people_sync import push
+
+    for query in (contact.LINKS_SQL, push.PEOPLE_SQL, port.CANDIDATES_SQL):
+        assert "p.google_contacts_name" in query

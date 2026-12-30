@@ -12,7 +12,8 @@ state, which `push google` writes) or `changed` (edited in Google since). Items:
   spell the People name, a birthday or its year) on a new or changed contact; `--apply`
   writes it to soma with an evidence edge from the Google ledger record.
 - missing: a value soma holds that a changed contact lost (deleted in Google?).
-- conflict: a different name or birthday on a new or changed contact.
+- conflict: a different name or birthday on a new or changed contact. For a person with
+  a `google_contacts_name` exception, taking Google's name changes that exception only.
 
 Missing and conflict items wait for the user: `--accept decisions.json` maps an item id to
 `google` (take Google's side into soma) or `soma` (keep soma; push restores Google). A
@@ -31,7 +32,7 @@ MARK_KEY = "people-sync.contact"
 FIELDS = "names,phoneNumbers,emailAddresses,addresses,birthdays,clientData"
 LINKS_SQL = """
 SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, p.birthday,
-  g.source_id AS google_id
+  p.google_contacts_name, g.source_id AS google_id
 FROM people p
 JOIN person_accounts g ON g.person_id = p.id AND g.platform = 'google_contacts'
   AND g.deleted_at IS NULL AND g.source_id IS NOT NULL
@@ -153,9 +154,12 @@ def soma_state(person: dict, phones: list, emails: list, addresses: list) -> dic
     given = nicknames.given(person, _text(person.get("first_name")))
     first = sorted(phones, key=lambda r: -(r.get("is_primary") or 0))
     first_emails = sorted(emails, key=lambda r: -(r.get("is_primary") or 0))
+    exception = nicknames.exception(person)
     return {
         "names": {ours: _text(person.get(col)) for ours, _, col in NAME_KEYS},
-        "export_names": {
+        "exception": bool(exception),
+        "export_names": exception
+        or {
             "given": given,
             "middle": None,  # middle names stay in soma
             "family": _text(person.get("last_name")),
@@ -222,7 +226,11 @@ def diff(soma: dict, google: dict, status: str) -> list[dict]:
     g_names, s_names = google["names"], soma["names"]
     g_names = dict(g_names)
     projected = soma.get("export_names", s_names)
-    if projected != s_names and g_names["given"] == projected["given"]:
+    if soma.get("exception"):
+        if any(g_names.values()) and _spelled(g_names) != _spelled(projected):
+            item("conflict", "google_contacts_name", g=g_names, s=_spelled(projected))
+        g_names = s_names  # Google never speaks for the real name here
+    elif projected != s_names and g_names["given"] == projected["given"]:
         g_names["given"] = s_names["given"]
     if not projected["middle"] and not g_names["middle"]:
         g_names["middle"] = s_names["middle"]  # never exported, so not lost in Google
@@ -383,7 +391,10 @@ class Writes:
             self.retire.append(f"UPDATE {table} SET {sets} WHERE id = {somadata.sq(rid)}")
             self.edges.append(_edge(resource, table, rid, None, "Reviewed Google contact edit"))
             return
-        if f == "names":
+        if f == "google_contacts_name":
+            self.people.setdefault(pid, {})[f] = _spelled(g)
+            self.edges.append(_edge(resource, "people", pid, f, "Google contact name"))
+        elif f == "names":
             self.people.setdefault(pid, {}).update(
                 {col: g[ours] for ours, _, col in NAME_KEYS if g[ours]}
             )

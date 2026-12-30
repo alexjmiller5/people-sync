@@ -651,6 +651,26 @@ def test_nickname_push_pull_roundtrip_and_stale_decision_hold(push_world, tmp_pa
     assert len(gog.updates) == count
 
 
+def test_exception_name_is_pushed_and_stays_in_sync(push_world, capsys):
+    google = _google()
+    google["clientData"] = [
+        {"key": contact.MARK_KEY, "value": contact.mark("p1", contact.google_state(google))}
+    ]
+    estate, gog = push_world(
+        [_person(first_name="Nova", last_name="Quill", google_contacts_name="Gran")],
+        {"people/c1": google},
+    )
+    args = ["google", "--field", "contact", "--apply"]
+    push.main(args)
+    assert gog.book["people/c1"]["names"] == [{"givenName": "Gran"}]
+    assert "VERIFY FAILED" not in capsys.readouterr().out
+    count = len(gog.updates)
+    push.main(args)
+    contact.main(["google", "--apply"])
+    assert len(gog.updates) == count
+    assert estate.people["p1"]["first_name"] == "Nova"
+
+
 def test_reconciliation_surfaces_and_fixes_format_only_drift(push_world, tmp_path, capsys):
     stored = {
         "value": "(202) 555-0101 ext. 42",

@@ -10,7 +10,7 @@ writes them one way.
   full size) is only marked; anything else goes through port's `updateContactPhoto`
   call and its read-back.
 
-- **Contact** = names (never the middle name), phones, emails, current postal addresses and birthday from soma
+- **Contact** = names (never the middle name; `people.google_contacts_name` when set), phones, emails, current postal addresses and birthday from soma
   (`contact` module), written only onto contacts `pull google` marked as reviewed and
   Google has not changed since.
 
@@ -33,6 +33,7 @@ from people_sync.google_cleanup import company
 
 PEOPLE_SQL = f"""
 SELECT p.id, p.name, p.first_name, p.middle_name, p.last_name, p.nickname, p.birthday,
+  p.google_contacts_name,
   {somadata.circle_names_sql()} AS circles, p.contact_photo_id, ph.sha256 AS photo_sha,
   ph.r2_key AS photo_key, g.source_id AS google_id
 FROM people p

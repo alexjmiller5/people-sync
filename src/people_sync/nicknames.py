@@ -42,6 +42,12 @@ def review(rows: list[dict], path: str | Path | None = None) -> list[dict]:
     return result
 
 
+def exception(person: dict) -> dict | None:
+    """`people.google_contacts_name`, the rare whole-name exception: first word given, rest family."""
+    first, _, rest = " ".join((person.get("google_contacts_name") or "").split()).partition(" ")
+    return {"given": first, "middle": None, "family": rest or None} if first else None
+
+
 def given(person: dict, fallback):
     value = person.get("nickname")
     if not value or not value.strip():

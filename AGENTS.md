@@ -830,3 +830,7 @@ the family name and canonical Soma identity, and never send `middle_name`: it
 stays in Soma, and pull treats its absence in Google as expected. Pull recognizes the reviewed
 projection without importing it into first_name; other Google edits still need
 review. Photo-only operations do not load these decisions.
+
+`people.google_contacts_name` is a rarely used whole-name exception that outranks
+both the name parts and the nickname (`nicknames.exception`). Pull compares Google
+with that text and can only ever write this column back, never the real name.

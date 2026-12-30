@@ -569,3 +569,17 @@ reviewed file for preview and application. Ordinary per-contact preview, Google
 drift/etag and apply gates still apply. No blanket contact push is implied.
 Rename reconciliation retains previous names as aka notes rather than inserting
 them as preferred nicknames. Existing nickname values remain untouched.
+
+### The rare whole-name exception
+
+`people.google_contacts_name` is for the very few people whose Google contact must
+carry a different name altogether, such as "Mom". Leave it blank for everyone
+else: blank means Google follows the People name and the nickname decision above.
+When set, pull, push-contact and port treat that text as Google's whole name (first
+word given, the rest family) and leave the People name and nickname untouched. A
+rename made in Google comes back as a `google_contacts_name` conflict; accepting
+`google` changes only this column. Set or clear it only when the user asks; never use
+it for a nickname, a spelling fix or a relationship label.
+
+The estate needs the column before pull, push or port runs: `soma column add
+people.google_contacts_name --type text --description "..."`.
