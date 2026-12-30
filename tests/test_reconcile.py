@@ -739,7 +739,7 @@ def test_merge_repoints_every_cataloged_reference_to_people(env):
 
     def sql(query):
         queries.append(query)
-        if "FROM catalog_properties" in query:
+        if "FROM catalog_columns" in query:
             return [
                 {"tbl": "quotes", "col": "person_ids", "type": "multi_ref"},
                 {"tbl": "splits", "col": "counterparty", "type": "ref"},

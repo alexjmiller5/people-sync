@@ -440,7 +440,7 @@ def _merge_foreign_refs(survivor_id: str, loser_id: str, ops: Ops) -> None:
     own = {*MERGE_DEDUPE_KEYS, "people_sync_records", "person_relations", "people"}
     try:
         columns = somadata.sql(
-            "SELECT tbl, col, type FROM catalog_properties WHERE ref_table = 'people' "
+            "SELECT tbl, col, type FROM catalog_columns WHERE ref_table = 'people' "
             "AND type IN ('ref', 'multi_ref') AND deleted_at IS NULL "
             # mirrors of a people column merge already writes (circles.member_ids)
             "AND (inverse IS NULL OR inverse NOT IN ('circle_ids'))"

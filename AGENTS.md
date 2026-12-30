@@ -465,7 +465,7 @@ strings become circles verbatim (`CIRCLE_ALIASES` holds the one exception):
 `somadata.circle_names_sql()`.
 
 `merge` re-points every other cataloged soma column that references people
-(`catalog_properties.ref_table = 'people'`: quotes, gift recipients, split
+(`catalog_columns.ref_table = 'people'`: quotes, gift recipients, split
 counterparties) before the loser is soft-deleted; estate rules refuse the delete
 while a live row still points at it.
 
