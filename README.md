@@ -178,11 +178,11 @@ People and re-uploads a picture deleted in Google. Reads and writes go in People
 batches of 200 (`getBatchGet`, `batchUpdateContacts` with the contact's etag) and
 every write is checked against the returned contact. The estate needs a
 `people.contact_photo_id` ref column to `person_photos` (`soma sql "ALTER TABLE ..."`
-plus `soma property set people.contact_photo_id --type ref --ref-table person_photos`).
+plus `soma column set people.contact_photo_id --type ref --ref-table person_photos`).
 
 The edges need `people_sync_records` among `provenance.from_kind`'s catalog options
 (from_ref = the ledger record id `<source>:<source_id>`); add it to your estate's
-catalog through `soma property set` before the first apply.
+catalog through `soma column set` before the first apply.
 
 ## Data layout
 
